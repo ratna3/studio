@@ -6,37 +6,30 @@ import { Palette, Code, Image as ImageIcon, Mic, Video } from "lucide-react";
 
 const features: Feature[] = [
   {
-    icon: <Palette size={32} className="text-primary" />,
-    title: "Canvas Editor",
-    description: "Unleash your creativity with an interactive canvas. Manipulate objects, utilize powerful drawing tools, manage layers, and export your masterpieces. Built on the flexible and powerful Fabric.js.",
-    imageUrl: "https://placehold.co/800x600.png",
-    imageHint: "digital art canvas"
-  },
-  {
     icon: <ImageIcon size={32} className="text-primary" />,
-    title: "Image Editor",
-    description: "Transform your images with professional-grade tools. Apply filters, adjust colors, crop, resize, and add text overlays or annotations. Powered by the versatile Filerobot Image Editor.",
+    title: "Image Don",
+    description: "Experience professional-grade photo editing with a comprehensive suite of tools. From complex layer management to precise color correction and advanced filters, Image Don provides the power and flexibility to bring your creative vision to life.",
     imageUrl: "https://placehold.co/800x600.png",
     imageHint: "photo editing interface"
   },
   {
     icon: <Video size={32} className="text-primary" />,
-    title: "Video Editor",
-    description: "Craft stunning videos with a timeline-based editor. Compose complex scenes, add text animations, seamless transitions, and manage audio tracks. Leveraging the cinematic power of Remotion.",
+    title: "Video Don",
+    description: "Dive into multi-track video editing with a powerful, timeline-based interface. Handle сотні of video and audio tracks, utilize advanced effects and transitions, and craft compelling stories with the precision of a professional suite.",
     imageUrl: "https://placehold.co/800x600.png",
     imageHint: "video editing timeline"
   },
   {
     icon: <Mic size={32} className="text-primary" />,
-    title: "Audio Editor",
-    description: "Sculpt your sound with precision. Visualize waveforms, trim and cut clips, apply effects, and export in multiple formats. Built with the robust WaveSurfer.js for ultimate audio control.",
+    title: "Music Don",
+    description: "Produce, mix, and master your music with a full-featured digital audio workstation. From composing melodies with a rich set of instruments to arranging complex tracks and exporting in high-quality formats, Music Don is your personal recording studio.",
     imageUrl: "https://placehold.co/800x600.png",
     imageHint: "audio waveform editor"
   },
   {
     icon: <Code size={32} className="text-primary" />,
-    title: "AI-Powered IDE",
-    description: "Supercharge your coding workflow. Our integrated development environment, based on Monaco Editor, offers syntax highlighting, IntelliSense, and a built-in terminal, all enhanced by a powerful AI assistant for code completion, explanation, and bug detection.",
+    title: "DON.AI <> Code",
+    description: "Supercharge your coding workflow with a powerful AI assistant. Our integrated development environment offers intelligent code completion, in-depth explanations, and automated bug detection to help you write better code, faster.",
     imageUrl: "https://placehold.co/800x600.png",
     imageHint: "code editor dark"
   },
@@ -57,7 +50,7 @@ export const LandingPage = () => {
                 feature={feature} 
                 reverse={index % 2 !== 0} 
                 isLast={index === features.length - 1}
-                isIDE={feature.title.includes("IDE")}
+                isIDE={feature.title.includes("Code")}
               />
           ))}
         </div>
