@@ -3,7 +3,7 @@
 // src/app/image-don/editor/page.tsx
 'use client'
 
-import { useState, useEffect, useRef, MouseEvent as ReactMouseEvent } from 'react';
+import { useState, useEffect, useRef, MouseEvent as ReactMouseEvent, useCallback } from 'react';
 import { Header } from '@/components/layout/Header';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -107,8 +107,17 @@ const navigationTools = [
   { icon: ZoomOut, name: 'Zoom Out', shortcut: '-' },
 ]
 
+interface Layer {
+  id: number;
+  name: string;
+  visible: boolean;
+  locked: boolean;
+  opacity: number;
+  blendMode: string;
+  type: 'image' | 'adjustment' | 'text';
+}
 
-const initialLayers = [
+const initialLayers: Layer[] = [
     { id: 1, name: 'Background', visible: true, locked: true, opacity: 100, blendMode: 'Normal', type: 'image' },
     { id: 2, name: 'Adjustment Layer 1', visible: true, locked: false, opacity: 75, blendMode: 'Overlay', type: 'adjustment' },
     { id: 3, name: 'Text Layer', visible: false, locked: false, opacity: 100, blendMode: 'Normal', type: 'text' },
@@ -138,11 +147,16 @@ interface TextElement {
   isEditing: boolean;
 }
 
+interface EditorState {
+  imageUrl: string | null;
+  textElements: TextElement[];
+  layers: Layer[];
+}
+
+
 export default function ImageEditorPage() {
     const [activeTool, setActiveTool] = useState('Move');
-    const [layers, setLayers] = useState(initialLayers);
     const [activeLayer, setActiveLayer] = useState(4);
-    const [imageUrl, setImageUrl] = useState<string | null>(null);
     const [isSelecting, setIsSelecting] = useState(false);
     const [selectionRect, setSelectionRect] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
     const [startPoint, setStartPoint] = useState<{ x: number; y: number } | null>(null);
@@ -156,19 +170,116 @@ export default function ImageEditorPage() {
     const [selectedFont, setSelectedFont] = useState("Arial");
     const [foregroundColor, setForegroundColor] = useState('#00FFFF'); // Neon Cyan
     const colorInputRef = useRef<HTMLInputElement>(null);
-    const [textElements, setTextElements] = useState<TextElement[]>([]);
+
+    // State for Undo/Redo
+    const [history, setHistory] = useState<EditorState[]>([]);
+    const [historyIndex, setHistoryIndex] = useState(-1);
+
+    // Helper to get current state for history
+    const getCurrentState = useCallback(() => {
+      const state: EditorState = {
+        imageUrl: null,
+        textElements: [],
+        layers: [],
+      };
+      // Since we need to get the latest state inside callbacks, we can't rely on state variables directly.
+      // We use refs or a function to get the current value from the state setters.
+      setImageUrl(url => { state.imageUrl = url; return url; });
+      setTextElements(elements => { state.textElements = elements; return elements; });
+      setLayers(layers => { state.layers = layers; return layers; });
+      return state;
+    }, []);
+
+    const setImageUrl = (updater: React.SetStateAction<string | null>) => {
+      _setImageUrl(updater);
+    };
+    const setTextElements = (updater: React.SetStateAction<TextElement[]>) => {
+      _setTextElements(updater);
+    };
+    const setLayers = (updater: React.SetStateAction<Layer[]>) => {
+      _setLayers(updater);
+    };
+
+    const [_imageUrl, _setImageUrl] = useState<string | null>(null);
+    const [_textElements, _setTextElements] = useState<TextElement[]>([]);
+    const [_layers, _setLayers] = useState(initialLayers);
+    
+    const imageUrl = _imageUrl;
+    const textElements = _textElements;
+    const layers = _layers;
+
+
+    const pushToHistory = useCallback((newState: EditorState) => {
+      const newHistory = history.slice(0, historyIndex + 1);
+      newHistory.push(newState);
+      setHistory(newHistory);
+      setHistoryIndex(newHistory.length - 1);
+    }, [history, historyIndex]);
+
+    const recordHistory = useCallback(() => {
+        const currentState = {
+            imageUrl,
+            textElements,
+            layers,
+        };
+        pushToHistory(currentState);
+    }, [pushToHistory, imageUrl, textElements, layers]);
+
+    const restoreState = useCallback((state: EditorState) => {
+        _setImageUrl(state.imageUrl);
+        _setTextElements(state.textElements);
+        _setLayers(state.layers);
+    }, []);
+
+    const handleUndo = useCallback(() => {
+        if (historyIndex > 0) {
+            const newIndex = historyIndex - 1;
+            setHistoryIndex(newIndex);
+            restoreState(history[newIndex]);
+        }
+    }, [history, historyIndex, restoreState]);
+
+    const handleRedo = useCallback(() => {
+        if (historyIndex < history.length - 1) {
+            const newIndex = historyIndex + 1;
+            setHistoryIndex(newIndex);
+            restoreState(history[newIndex]);
+        }
+    }, [history, historyIndex, restoreState]);
+    
+    useEffect(() => {
+      recordHistory();
+    }, []);
+
+     useEffect(() => {
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.ctrlKey || e.metaKey) {
+                if (e.key === 'z') {
+                    e.preventDefault();
+                    handleUndo();
+                } else if (e.key === 'y') {
+                    e.preventDefault();
+                    handleRedo();
+                }
+            }
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [handleUndo, handleRedo]);
 
 
     const toggleLayerVisibility = (id: number) => {
         setLayers(layers.map(layer => 
             layer.id === id ? { ...layer, visible: !layer.visible } : layer
         ));
+        recordHistory();
     };
 
     const handleOpacityChange = (id: number, newOpacity: number[]) => {
       setLayers(layers.map(layer => 
           layer.id === id ? { ...layer, opacity: newOpacity[0] } : layer
       ));
+      // Debounce or record on value commit
     }
     
     const handleFileOpen = () => {
@@ -180,7 +291,8 @@ export default function ImageEditorPage() {
       if (file) {
         const reader = new FileReader();
         reader.onload = (e) => {
-          setImageUrl(e.target?.result as string);
+          _setImageUrl(e.target?.result as string);
+          recordHistory();
         };
         reader.readAsDataURL(file);
       }
@@ -218,7 +330,8 @@ export default function ImageEditorPage() {
         });
 
         if (result.media) {
-          setImageUrl(result.media);
+          _setImageUrl(result.media);
+          recordHistory();
           toast({
             title: 'Subject Selected!',
             description: 'The AI has isolated the subject from the background.',
@@ -249,7 +362,7 @@ export default function ImageEditorPage() {
           setSelectionRect({ x, y, width: 0, height: 0 });
       } else if (activeTool === 'Text') {
           // De-select any currently editing text fields
-          setTextElements(prev => prev.map(el => ({ ...el, isEditing: false })));
+          _setTextElements(prev => prev.map(el => ({ ...el, isEditing: false })));
 
           // Add a new text element
           const newTextElement: TextElement = {
@@ -262,7 +375,8 @@ export default function ImageEditorPage() {
               fontSize: 24, // Example font size
               isEditing: true,
           };
-          setTextElements(prev => [...prev, newTextElement]);
+          _setTextElements(prev => [...prev, newTextElement]);
+          // No history record here, recorded on blur
       }
     };
 
@@ -281,14 +395,24 @@ export default function ImageEditorPage() {
     };
 
     const handleMouseUp = () => {
-        if (!isSelecting) return;
-        setIsSelecting(false);
-        setStartPoint(null);
-        
-        if (selectionRect && (selectionRect.width > 5 || selectionRect.height > 5)) {
-            runAiSubjectSelection();
-        } 
-        setTimeout(() => setSelectionRect(null), 200);
+        if (isSelecting) {
+          setIsSelecting(false);
+          setStartPoint(null);
+          if (selectionRect && (selectionRect.width > 5 || selectionRect.height > 5)) {
+              runAiSubjectSelection();
+          } 
+          setTimeout(() => setSelectionRect(null), 200);
+        }
+    };
+    
+    const handleMouseUpWithHistory = () => {
+        handleMouseUp();
+        // For tools that modify state on mouseUp, record history here.
+        // e.g., if moving a text element was implemented.
+        const movedText = false; // Replace with actual logic
+        if (movedText) {
+            recordHistory();
+        }
     };
 
     const handleFontSearch = async () => {
@@ -323,17 +447,23 @@ export default function ImageEditorPage() {
     };
 
   const handleTextChange = (id: number, newContent: string) => {
-    setTextElements(prev => prev.map(el => el.id === id ? { ...el, content: newContent } : el));
+    _setTextElements(prev => prev.map(el => el.id === id ? { ...el, content: newContent } : el));
   };
 
   const handleTextBlur = (id: number) => {
-    setTextElements(prev => prev.map(el => {
+    let textChanged = false;
+    _setTextElements(prev => prev.map(el => {
       if (el.id === id) {
+        textChanged = true;
         // If content is empty, remove the element. Otherwise, just stop editing.
         return el.content.trim() === '' ? null : { ...el, isEditing: false };
       }
       return el;
     }).filter((el): el is TextElement => el !== null));
+    
+    if (textChanged) {
+        recordHistory();
+    }
   };
 
 
@@ -423,6 +553,7 @@ export default function ImageEditorPage() {
                     step={1} 
                     className="w-24"
                     onValueChange={(value) => handleOpacityChange(activeLayer, value)}
+                    onValueCommit={recordHistory}
                   />
                </div>
            </div>
@@ -502,8 +633,8 @@ export default function ImageEditorPage() {
               <MenubarMenu>
                 <MenubarTrigger><Edit className="mr-2"/>Edit</MenubarTrigger>
                  <MenubarContent>
-                  <MenubarItem>Undo <MenubarShortcut>Ctrl+Z</MenubarShortcut></MenubarItem>
-                  <MenubarItem>Redo <MenubarShortcut>Ctrl+Y</MenubarShortcut></MenubarItem>
+                  <MenubarItem onClick={handleUndo} disabled={historyIndex <= 0}>Undo <MenubarShortcut>Ctrl+Z</MenubarShortcut></MenubarItem>
+                  <MenubarItem onClick={handleRedo} disabled={historyIndex >= history.length - 1}>Redo <MenubarShortcut>Ctrl+Y</MenubarShortcut></MenubarItem>
                   <MenubarSeparator />
                   <MenubarItem>Cut</MenubarItem>
                    <MenubarItem>Copy</MenubarItem>
@@ -644,7 +775,7 @@ export default function ImageEditorPage() {
                 )}
                 onMouseDown={handleMouseDown}
                 onMouseMove={handleMouseMove}
-                onMouseUp={handleMouseUp}
+                onMouseUp={handleMouseUpWithHistory}
                 onMouseLeave={handleMouseUp}
              >
                 {imageUrl ? (
