@@ -50,7 +50,9 @@ import {
   BoxSelect,
   View,
   CheckSquare,
-  PenTool
+  PenTool,
+  GitBranch,
+  Squirrel
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import Image from 'next/image';
@@ -63,7 +65,10 @@ import { SnakeLoader } from '@/components/common/SnakeLoader';
 
 const selectionTools = [
   { icon: Move, name: 'Move', shortcut: 'V' },
+  { icon: BoxSelect, name: 'Marquee', shortcut: 'M' },
   { icon: Lasso, name: 'Lasso', shortcut: 'L' },
+  { icon: GitBranch, name: 'Polygonal Lasso', shortcut: 'L' },
+  { icon: Squirrel, name: 'Magnetic Lasso', shortcut: 'L' },
   { icon: Wand, name: 'Magic Wand', shortcut: 'W' },
   { icon: Crop, name: 'Crop', shortcut: 'C' },
 ];
@@ -115,7 +120,7 @@ export default function ImageEditorPage() {
     const headerTimeoutRef = useRef<NodeJS.Timeout | null>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
     const canvasRef = useRef<HTMLDivElement>(null);
-
+    const animatedText = "Namaste! I hope you like my project - rk".split("");
 
     useEffect(() => {
       const handleMouseMove = (event: MouseEvent) => {
@@ -396,14 +401,27 @@ export default function ImageEditorPage() {
         <div className="flex-grow flex overflow-hidden pt-10 relative">
           {/* Animated Text */}
             <motion.div
-              initial={{ opacity: 0, y: -20, scale: 0.95 }}
-              animate={{ opacity: isHeaderHidden ? 1 : 0, y: isHeaderHidden ? 0 : -20, scale: isHeaderHidden ? 1 : 0.95 }}
-              transition={{ duration: 0.5, ease: 'easeOut' }}
-              className="absolute top-4 left-1/2 -translate-x-1/2 z-50 text-center pointer-events-none"
+              variants={{
+                hidden: { opacity: 0 },
+                visible: { opacity: 1, transition: { staggerChildren: 0.05 } }
+              }}
+              initial="hidden"
+              animate={isHeaderHidden ? "visible" : "hidden"}
+              className="absolute top-4 left-1/2 -translate-x-1/2 z-50 flex font-headline text-lg text-accent pointer-events-none"
+              style={{ fontFamily: "'Dancing Script', cursive" }}
             >
-              <p className="text-sm text-muted-foreground font-medium neon-glow-accent">
-                Namaste! I hope you like my project - rk
-              </p>
+              {animatedText.map((char, index) => (
+                <motion.span
+                  key={`${char}-${index}`}
+                  variants={{
+                    hidden: { opacity: 0, y: 20 },
+                    visible: { opacity: 1, y: 0 }
+                  }}
+                  className={char === " " ? "w-2" : ""}
+                >
+                  {char}
+                </motion.span>
+              ))}
             </motion.div>
 
           {/* Toolbar */}
