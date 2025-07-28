@@ -9,7 +9,6 @@ import {Card, CardContent} from '@/components/ui/card';
 import {Textarea} from '@/components/ui/textarea';
 import {
   Music,
-  Loader2,
   Play,
   Pause,
   Rewind,
@@ -24,6 +23,7 @@ import {useToast} from '@/hooks/use-toast';
 import {textToSpeech} from '@/ai/flows/text-to-speech';
 import { cn } from '@/lib/utils';
 import { Slider } from '@/components/ui/slider';
+import { SnakeLoader } from '@/components/common/SnakeLoader';
 
 interface Track {
   id: number;
@@ -198,7 +198,7 @@ export default function MusicDonPage() {
                 disabled={loading || !prompt}
                 className="w-full"
               >
-                {loading ? <Loader2 className="animate-spin" /> : <Music />}
+                {loading ? <SnakeLoader /> : <Music />}
                 Generate & Add to Timeline
               </Button>
           </CardContent>

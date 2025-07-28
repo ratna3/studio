@@ -13,9 +13,10 @@ import { codeGenerationAssistant } from '@/ai/flows/code-generator';
 import { codeCompletionAssistant } from '@/ai/flows/code-completion-assistant';
 import { bugDetectionAssistant } from '@/ai/flows/bug-detector';
 import { codeExplanationAssistant } from '@/ai/flows/code-explainer';
-import { Wand2, Bug, Search, Lightbulb, Loader2 } from 'lucide-react';
+import { Wand2, Bug, Search, Lightbulb } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
+import { SnakeLoader } from '../common/SnakeLoader';
 
 type Assistant = 'generator' | 'completer' | 'detector' | 'explainer';
 
@@ -156,7 +157,7 @@ export const AIIDEPage = () => {
                        <div className="bg-background/50 rounded-md p-4 h-[350px] overflow-auto font-code text-sm relative">
                         {loading && (
                           <div className="absolute inset-0 flex items-center justify-center bg-card/50 z-10">
-                            <Loader2 className="animate-spin h-8 w-8 text-primary" />
+                            <SnakeLoader className="h-8 w-8 text-primary" />
                           </div>
                         )}
                         {output ? renderOutput(assistant) : <p className="text-muted-foreground">AI response will appear here.</p>}
@@ -168,7 +169,7 @@ export const AIIDEPage = () => {
                     disabled={loading}
                     className="w-full"
                   >
-                    {loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : 'Run Assistant'}
+                    {loading ? <SnakeLoader className="mr-2 h-4 w-4" /> : 'Run Assistant'}
                   </Button>
                 </CardContent>
               </Card>

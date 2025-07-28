@@ -8,7 +8,7 @@ import {Header} from '@/components/layout/Header';
 import {Footer} from '@/components/layout/Footer';
 import {Button} from '@/components/ui/button';
 import {Card, CardContent, CardHeader, CardTitle} from '@/components/ui/card';
-import {Upload, Wand2, Loader2, Eraser, MoveRight} from 'lucide-react';
+import {Upload, Wand2, Eraser, MoveRight} from 'lucide-react';
 import Image from 'next/image';
 import {useToast} from '@/hooks/use-toast';
 import { imageGeneration } from '@/ai/flows/image-generation';
@@ -17,7 +17,8 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
+} from "@/components/ui/dropdown-menu";
+import { SnakeLoader } from '@/components/common/SnakeLoader';
 
 
 export default function ImageDonPage() {
@@ -178,14 +179,14 @@ export default function ImageDonPage() {
               </div>
               <div className="space-y-4">
                 <Button onClick={handleRemoveBackground} disabled={loading || !imageUrl} className="w-full">
-                  {loading && loadingAction === 'background' ? <Loader2 className="mr-2 animate-spin"/> : <Eraser className="mr-2"/>}
+                  {loading && loadingAction === 'background' ? <SnakeLoader className="mr-2"/> : <Eraser className="mr-2"/>}
                   Remove Background
                 </Button>
                 
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button disabled={loading || !imageUrl} className="w-full" variant="secondary">
-                       {(loading && (loadingAction === 'little' || loadingAction === 'medium' || loadingAction === 'strong')) ? <Loader2 className="mr-2 animate-spin"/> : <Wand2 className="mr-2"/>}
+                       {(loading && (loadingAction === 'little' || loadingAction === 'medium' || loadingAction === 'strong')) ? <SnakeLoader className="mr-2"/> : <Wand2 className="mr-2"/>}
                        AI Enhance
                     </Button>
                   </DropdownMenuTrigger>

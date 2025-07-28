@@ -7,9 +7,10 @@ import {Footer} from '@/components/layout/Footer';
 import {Button} from '@/components/ui/button';
 import {Card, CardContent, CardHeader, CardTitle} from '@/components/ui/card';
 import {Textarea} from '@/components/ui/textarea';
-import {Clapperboard, Loader2} from 'lucide-react';
+import {Clapperboard} from 'lucide-react';
 import {useToast} from '@/hooks/use-toast';
 import { videoGeneration } from '@/ai/flows/video-generation';
+import { SnakeLoader } from '@/components/common/SnakeLoader';
 
 export default function VideoDonPage() {
   const [prompt, setPrompt] = useState('');
@@ -83,7 +84,7 @@ export default function VideoDonPage() {
               className="w-full"
             >
               {loading ? (
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                <SnakeLoader className="mr-2 h-4 w-4" />
               ) : (
                 <Clapperboard className="mr-2" />
               )}
