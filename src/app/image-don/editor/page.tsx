@@ -89,10 +89,10 @@ const navigationTools = [
 
 
 const initialLayers = [
-    { id: 1, name: 'Background', visible: true, locked: true, opacity: 100, blendMode: 'Normal' },
-    { id: 2, name: 'Adjustment Layer 1', visible: true, locked: false, opacity: 75, blendMode: 'Overlay' },
-    { id: 3, name: 'Text Layer', visible: false, locked: false, opacity: 100, blendMode: 'Normal' },
-    { id: 4, name: 'Main Subject', visible: true, locked: false, opacity: 100, blendMode: 'Normal' },
+    { id: 1, name: 'Background', visible: true, locked: true, opacity: 100, blendMode: 'Normal', type: 'image' },
+    { id: 2, name: 'Adjustment Layer 1', visible: true, locked: false, opacity: 75, blendMode: 'Overlay', type: 'adjustment' },
+    { id: 3, name: 'Text Layer', visible: false, locked: false, opacity: 100, blendMode: 'Normal', type: 'text' },
+    { id: 4, name: 'Main Subject', visible: true, locked: false, opacity: 100, blendMode: 'Normal', type: 'image' },
 ];
 
 const blendModes = [
@@ -508,8 +508,15 @@ export default function ImageEditorPage() {
                             <Button variant="ghost" size="icon" className="h-6 w-6" onClick={(e) => {e.stopPropagation(); toggleLayerVisibility(layer.id);}}>
                                 {layer.visible ? <Eye className="h-4 w-4"/> : <EyeOff className="h-4 w-4 text-muted-foreground"/>}
                             </Button>
-                            <div className="w-12 h-8 bg-muted rounded-sm border border-border">
-                                {/* Thumbnail placeholder */}
+                            <div className="w-12 h-8 bg-muted rounded-sm border border-border relative overflow-hidden">
+                                {imageUrl && layer.type === 'image' && (
+                                  <Image
+                                    src={imageUrl}
+                                    alt={layer.name}
+                                    layout="fill"
+                                    objectFit="cover"
+                                  />
+                                )}
                             </div>
                             <span className="flex-grow text-sm truncate">{layer.name}</span>
                         </div>
