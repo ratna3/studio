@@ -49,7 +49,8 @@ import {
   Image as ImageIcon,
   BoxSelect,
   View,
-  CheckSquare
+  CheckSquare,
+  PenTool
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import Image from 'next/image';
@@ -78,6 +79,7 @@ const paintingTools = [
 
 const textAndShapeTools = [
     { icon: Type, name: 'Text', shortcut: 'T' },
+    { icon: PenTool, name: 'Pen Tool', shortcut: 'P' },
     { icon: CheckSquare, name: 'Rectangle Tool', shortcut: 'U' },
 ]
 
