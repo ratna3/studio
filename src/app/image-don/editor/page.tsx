@@ -407,7 +407,7 @@ export default function ImageEditorPage() {
               }}
               initial="hidden"
               animate={isHeaderHidden ? "visible" : "hidden"}
-              className="absolute top-14 left-1/2 -translate-x-1/2 z-50 flex font-headline text-lg text-accent pointer-events-none"
+              className="absolute top-4 left-1/2 -translate-x-1/2 z-50 flex font-headline text-lg text-accent pointer-events-none"
               style={{ fontFamily: "'Dancing Script', cursive" }}
             >
               {animatedText.map((char, index) => (
