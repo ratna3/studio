@@ -18,7 +18,7 @@ export type FindFontInput = z.infer<typeof FindFontInputSchema>;
 
 const FindFontOutputSchema = z.object({
   fontFamily: z.string().describe('The font-family name of the found font.'),
-  url: z.string().url().describe('The URL to the WOFF2 font file.'),
+  url: z.string().describe('The URL to the WOFF2 font file.'),
 });
 export type FindFontOutput = z.infer<typeof FindFontOutputSchema>;
 
