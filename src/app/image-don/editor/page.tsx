@@ -16,6 +16,10 @@ import {
   MenubarSeparator,
   MenubarShortcut,
   MenubarTrigger,
+  MenubarSub,
+  MenubarSubTrigger,
+  MenubarSubContent,
+  MenubarCheckboxItem,
 } from "@/components/ui/menubar";
 import {
   Move,
@@ -33,26 +37,63 @@ import {
   PlusSquare,
   Copy,
   SlidersHorizontal,
+  Hand,
+  Lasso,
+  Wand,
+  PaintBucket,
+  Blend,
+  Brush,
+  Spatula,
+  AppWindow,
+  File,
+  Edit,
+  Image as ImageIcon,
+  Select,
+  View,
+  CheckSquare
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import Image from 'next/image';
+import { Slider } from '@/components/ui/slider';
+import { Label } from '@/components/ui/label';
 
-const tools = [
+const selectionTools = [
   { icon: Move, name: 'Move', shortcut: 'V' },
+  { icon: Lasso, name: 'Lasso', shortcut: 'L' },
+  { icon: Wand, name: 'Magic Wand', shortcut: 'W' },
   { icon: Crop, name: 'Crop', shortcut: 'C' },
-  { icon: Pen, name: 'Brush', shortcut: 'B' },
-  { icon: Eraser, name: 'Eraser', shortcut: 'E' },
-  { icon: Pipette, name: 'Color Picker', shortcut: 'I' },
-  { icon: Type, name: 'Text', shortcut: 'T' },
-  { icon: ZoomIn, name: 'Zoom In', shortcut: '+' },
-  { icon: ZoomOut, name: 'Zoom Out', shortcut: '-' },
 ];
 
+const paintingTools = [
+    { icon: Brush, name: 'Brush', shortcut: 'B' },
+    { icon: Pen, name: 'Pencil', shortcut: 'P' },
+    { icon: Eraser, name: 'Eraser', shortcut: 'E' },
+    { icon: PaintBucket, name: 'Paint Bucket', shortcut: 'G' },
+    { icon: Pipette, name: 'Color Picker', shortcut: 'I' },
+    { icon: Spatula, name: 'Smudge Tool', shortcut: '' },
+];
+
+const textAndShapeTools = [
+    { icon: Type, name: 'Text', shortcut: 'T' },
+    { icon: CheckSquare, name: 'Rectangle Tool', shortcut: 'U' },
+]
+
+const navigationTools = [
+  { icon: Hand, name: 'Hand Tool', shortcut: 'H' },
+  { icon: ZoomIn, name: 'Zoom In', shortcut: '+' },
+  { icon: ZoomOut, name: 'Zoom Out', shortcut: '-' },
+]
+
+
 const initialLayers = [
-    { id: 1, name: 'Background', visible: true, locked: true },
-    { id: 2, name: 'Adjustment Layer 1', visible: true, locked: false },
-    { id: 3, name: 'Text Layer', visible: false, locked: false },
-    { id: 4, name: 'Main Subject', visible: true, locked: false },
+    { id: 1, name: 'Background', visible: true, locked: true, opacity: 100, blendMode: 'Normal' },
+    { id: 2, name: 'Adjustment Layer 1', visible: true, locked: false, opacity: 75, blendMode: 'Overlay' },
+    { id: 3, name: 'Text Layer', visible: false, locked: false, opacity: 100, blendMode: 'Normal' },
+    { id: 4, name: 'Main Subject', visible: true, locked: false, opacity: 100, blendMode: 'Normal' },
+];
+
+const blendModes = [
+    'Normal', 'Multiply', 'Screen', 'Overlay', 'Darken', 'Lighten', 'ColorDodge', 'ColorBurn', 'HardLight', 'SoftLight'
 ];
 
 export default function ImageEditorPage() {
@@ -66,6 +107,12 @@ export default function ImageEditorPage() {
         ));
     };
 
+    const handleOpacityChange = (id: number, newOpacity: number[]) => {
+      setLayers(layers.map(layer => 
+          layer.id === id ? { ...layer, opacity: newOpacity[0] } : layer
+      ));
+    }
+
   return (
     <div className="flex flex-col h-screen bg-background text-foreground">
       <Header />
@@ -74,7 +121,7 @@ export default function ImageEditorPage() {
         <div className="bg-card/80 border-b border-border px-4">
            <Menubar className="border-none bg-transparent p-0">
               <MenubarMenu>
-                <MenubarTrigger>File</MenubarTrigger>
+                <MenubarTrigger><File className="mr-2"/>File</MenubarTrigger>
                 <MenubarContent>
                   <MenubarItem>New <MenubarShortcut>Ctrl+N</MenubarShortcut></MenubarItem>
                   <MenubarItem>Open <MenubarShortcut>Ctrl+O</MenubarShortcut></MenubarItem>
@@ -82,11 +129,18 @@ export default function ImageEditorPage() {
                   <MenubarItem>Save <MenubarShortcut>Ctrl+S</MenubarShortcut></MenubarItem>
                   <MenubarItem>Save As... <MenubarShortcut>Ctrl+Shift+S</MenubarShortcut></MenubarItem>
                   <MenubarSeparator />
-                  <MenubarItem>Export As...</MenubarItem>
+                  <MenubarSub>
+                    <MenubarSubTrigger>Export</MenubarSubTrigger>
+                    <MenubarSubContent>
+                      <MenubarItem>Export as PNG</MenubarItem>
+                      <MenubarItem>Export as JPG</MenubarItem>
+                      <MenubarItem>Export as SVG</MenubarItem>
+                    </MenubarSubContent>
+                  </MenubarSub>
                 </MenubarContent>
               </MenubarMenu>
               <MenubarMenu>
-                <MenubarTrigger>Edit</MenubarTrigger>
+                <MenubarTrigger><Edit className="mr-2"/>Edit</MenubarTrigger>
                  <MenubarContent>
                   <MenubarItem>Undo <MenubarShortcut>Ctrl+Z</MenubarShortcut></MenubarItem>
                   <MenubarItem>Redo <MenubarShortcut>Ctrl+Y</MenubarShortcut></MenubarItem>
@@ -94,29 +148,92 @@ export default function ImageEditorPage() {
                   <MenubarItem>Cut</MenubarItem>
                    <MenubarItem>Copy</MenubarItem>
                    <MenubarItem>Paste</MenubarItem>
+                   <MenubarSeparator/>
+                   <MenubarItem>Free Transform <MenubarShortcut>Ctrl+T</MenubarShortcut></MenubarItem>
+                </MenubarContent>
+              </MenubarMenu>
+              <MenubarMenu>
+                <MenubarTrigger><ImageIcon className="mr-2"/>Image</MenubarTrigger>
+                 <MenubarContent>
+                    <MenubarSub>
+                        <MenubarSubTrigger>Adjustments</MenubarSubTrigger>
+                        <MenubarSubContent>
+                             <MenubarItem>Brightness/Contrast</MenubarItem>
+                             <MenubarItem>Levels</MenubarItem>
+                             <MenubarItem>Curves</MenubarItem>
+                             <MenubarItem>Hue/Saturation</MenubarItem>
+                        </MenubarSubContent>
+                    </MenubarSub>
+                    <MenubarItem>Image Size</MenubarItem>
+                    <MenubarItem>Canvas Size</MenubarItem>
                 </MenubarContent>
               </MenubarMenu>
                <MenubarMenu>
-                <MenubarTrigger>Layer</MenubarTrigger>
+                <MenubarTrigger><Layers className="mr-2"/>Layer</MenubarTrigger>
                  <MenubarContent>
                   <MenubarItem>New Layer</MenubarItem>
                   <MenubarItem>Duplicate Layer</MenubarItem>
                   <MenubarSeparator />
                   <MenubarItem>Delete Layer</MenubarItem>
+                  <MenubarSeparator />
+                  <MenubarItem>Create Clipping Mask</MenubarItem>
                 </MenubarContent>
               </MenubarMenu>
                <MenubarMenu>
-                <MenubarTrigger>Select</MenubarTrigger>
+                <MenubarTrigger><Select className="mr-2"/>Select</MenubarTrigger>
                  <MenubarContent>
-                  <MenubarItem>Select All</MenubarItem>
-                  <MenubarItem>Deselect</MenubarItem>
+                  <MenubarItem>Select All <MenubarShortcut>Ctrl+A</MenubarShortcut></MenubarItem>
+                  <MenubarItem>Deselect <MenubarShortcut>Ctrl+D</MenubarShortcut></MenubarItem>
+                  <MenubarItem>Inverse <MenubarShortcut>Ctrl+Shift+I</MenubarShortcut></MenubarItem>
+                  <MenubarSeparator/>
+                  <MenubarItem>Select Subject</MenubarItem>
+                  <MenubarItem>Color Range</MenubarItem>
+                </MenubarContent>
+              </MenubarMenu>
+              <MenubarMenu>
+                <MenubarTrigger><Blend className="mr-2"/>Filter</MenubarTrigger>
+                <MenubarContent>
+                    <MenubarSub>
+                        <MenubarSubTrigger>Blur</MenubarSubTrigger>
+                        <MenubarSubContent>
+                            <MenubarItem>Gaussian Blur</MenubarItem>
+                            <MenubarItem>Motion Blur</MenubarItem>
+                            <MenubarItem>Radial Blur</MenubarItem>
+                        </MenubarSubContent>
+                    </MenubarSub>
+                    <MenubarSub>
+                        <MenubarSubTrigger>Sharpen</MenubarSubTrigger>
+                        <MenubarSubContent>
+                            <MenubarItem>Sharpen</MenubarItem>
+                            <MenubarItem>Smart Sharpen</MenubarItem>
+                        </MenubarSubContent>
+                    </MenubarSub>
+                     <MenubarSub>
+                        <MenubarSubTrigger>Stylize</MenubarSubTrigger>
+                        <MenubarSubContent>
+                            <MenubarItem>Find Edges</MenubarItem>
+                            <MenubarItem>Oil Paint</MenubarItem>
+                        </MenubarSubContent>
+                    </MenubarSub>
                 </MenubarContent>
               </MenubarMenu>
                <MenubarMenu>
-                <MenubarTrigger>View</MenubarTrigger>
+                <MenubarTrigger><View className="mr-2"/>View</MenubarTrigger>
                  <MenubarContent>
+                  <MenubarCheckboxItem>Rulers</MenubarCheckboxItem>
+                  <MenubarCheckboxItem>Grid</MenubarCheckboxItem>
+                  <MenubarSeparator/>
                   <MenubarItem>Zoom In</MenubarItem>
                   <MenubarItem>Zoom Out</MenubarItem>
+                </MenubarContent>
+              </MenubarMenu>
+                <MenubarMenu>
+                <MenubarTrigger><AppWindow className="mr-2"/>Window</MenubarTrigger>
+                 <MenubarContent>
+                  <MenubarCheckboxItem checked>Toolbar</MenubarCheckboxItem>
+                  <MenubarCheckboxItem checked>Layers</MenubarCheckboxItem>
+                  <MenubarCheckboxItem>History</MenubarCheckboxItem>
+                  <MenubarCheckboxItem>Navigator</MenubarCheckboxItem>
                 </MenubarContent>
               </MenubarMenu>
             </Menubar>
@@ -124,15 +241,27 @@ export default function ImageEditorPage() {
 
         <div className="flex-grow flex overflow-hidden">
           {/* Toolbar */}
-          <div className="w-16 bg-card/50 flex flex-col items-center p-2 border-r border-border space-y-2">
-            {tools.map((tool) => (
-              <Button
-                key={tool.name}
-                variant={activeTool === tool.name ? 'secondary' : 'ghost'}
-                size="icon"
-                onClick={() => setActiveTool(tool.name)}
-                title={`${tool.name} (${tool.shortcut})`}
-              >
+          <div className="w-16 bg-card/50 flex flex-col items-center p-2 border-r border-border space-y-1">
+            {selectionTools.map((tool) => (
+              <Button key={tool.name} variant={activeTool === tool.name ? 'secondary' : 'ghost'} size="icon" onClick={() => setActiveTool(tool.name)} title={`${tool.name} (${tool.shortcut})`}>
+                <tool.icon className="w-5 h-5" />
+              </Button>
+            ))}
+            <Separator className="my-2"/>
+            {paintingTools.map((tool) => (
+              <Button key={tool.name} variant={activeTool === tool.name ? 'secondary' : 'ghost'} size="icon" onClick={() => setActiveTool(tool.name)} title={`${tool.name} (${tool.shortcut})`}>
+                <tool.icon className="w-5 h-5" />
+              </Button>
+            ))}
+             <Separator className="my-2"/>
+             {textAndShapeTools.map((tool) => (
+              <Button key={tool.name} variant={activeTool === tool.name ? 'secondary' : 'ghost'} size="icon" onClick={() => setActiveTool(tool.name)} title={`${tool.name} (${tool.shortcut})`}>
+                <tool.icon className="w-5 h-5" />
+              </Button>
+            ))}
+            <Separator className="my-2"/>
+             {navigationTools.map((tool) => (
+              <Button key={tool.name} variant={activeTool === tool.name ? 'secondary' : 'ghost'} size="icon" onClick={() => setActiveTool(tool.name)} title={`${tool.name} (${tool.shortcut})`}>
                 <tool.icon className="w-5 h-5" />
               </Button>
             ))}
@@ -160,8 +289,27 @@ export default function ImageEditorPage() {
                 </CardTitle>
               </CardHeader>
               <Separator/>
+              <CardContent className="p-2 space-y-2">
+                 <div className="flex items-center justify-between">
+                     <select className="bg-input border-border rounded-md text-sm px-2 py-1">
+                        {blendModes.map(mode => <option key={mode} value={mode}>{mode}</option>)}
+                     </select>
+                     <div className="flex items-center gap-2">
+                        <Label htmlFor="opacity" className="text-sm">Opacity</Label>
+                        <Slider 
+                          id="opacity"
+                          defaultValue={[layers.find(l => l.id === activeLayer)?.opacity ?? 100]} 
+                          max={100} 
+                          step={1} 
+                          className="w-24"
+                          onValueChange={(value) => handleOpacityChange(activeLayer, value)}
+                        />
+                     </div>
+                 </div>
+              </CardContent>
+              <Separator/>
               <CardContent className="p-0">
-                <ScrollArea className="h-[calc(100vh-250px)]">
+                <ScrollArea className="h-[calc(100vh-350px)]">
                   <div className="p-2 space-y-1">
                     {layers.slice().reverse().map(layer => (
                          <div key={layer.id} 
