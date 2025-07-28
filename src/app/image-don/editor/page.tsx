@@ -119,7 +119,9 @@ const blendModes = [
 ];
 
 const initialFonts = [
-  "Arial", "Verdana", "Georgia", "Times New Roman", "Courier New", "Lucida Console"
+  "Arial", "Verdana", "Georgia", "Times New Roman", "Courier New", 
+  "Roboto", "Open Sans", "Lato", "Montserrat", "Oswald", "Raleway", 
+  "Poppins", "Noto Sans", "Merriweather", "Playfair Display", "Inter", "Space Grotesk"
 ];
 
 export default function ImageEditorPage() {
@@ -366,8 +368,8 @@ export default function ImageEditorPage() {
                             <Image
                               src={imageUrl}
                               alt={layer.name}
-                              layout="fill"
-                              objectFit="cover"
+                              fill
+                              style={{objectFit: "cover"}}
                             />
                           )}
                       </div>
@@ -563,7 +565,7 @@ export default function ImageEditorPage() {
                   <Image
                     src={imageUrl}
                     alt="Editing Canvas"
-                    layout="fill"
+                    fill
                     data-ai-hint="abstract art"
                     className="object-contain pointer-events-none"
                   />
