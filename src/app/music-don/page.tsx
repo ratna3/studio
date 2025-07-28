@@ -5,39 +5,94 @@ import {useState} from 'react';
 import {Header} from '@/components/layout/Header';
 import {Footer} from '@/components/layout/Footer';
 import {Button} from '@/components/ui/button';
-import {Card, CardContent, CardHeader, CardTitle} from '@/components/ui/card';
+import {Card, CardContent} from '@/components/ui/card';
 import {Textarea} from '@/components/ui/textarea';
-import {Music, Loader2} from 'lucide-react';
+import {
+  Music,
+  Loader2,
+  Play,
+  Pause,
+  Rewind,
+  FastForward,
+  Volume2,
+  Mic,
+  Scissors,
+  Move,
+  Plus,
+} from 'lucide-react';
 import {useToast} from '@/hooks/use-toast';
 import {textToSpeech} from '@/ai/flows/text-to-speech';
+import { cn } from '@/lib/utils';
+import { Slider } from '@/components/ui/slider';
+
+interface Track {
+  id: number;
+  name: string;
+  clips: { id: number; start: number; end: number; url: string; prompt: string }[];
+  volume: number;
+  isMuted: boolean;
+  isSolo: boolean;
+}
 
 export default function MusicDonPage() {
   const [prompt, setPrompt] = useState('');
-  const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const {toast} = useToast();
+  const [tracks, setTracks] = useState<Track[]>([
+    {
+      id: 1,
+      name: 'AI Vocals',
+      clips: [],
+      volume: 80,
+      isMuted: false,
+      isSolo: false,
+    },
+     {
+      id: 2,
+      name: 'Instrumental',
+      clips: [],
+      volume: 70,
+      isMuted: false,
+      isSolo: false,
+    },
+  ]);
 
   const handleGenerateMusic = async () => {
     if (!prompt) {
       toast({
         variant: 'destructive',
         title: 'Prompt is empty',
-        description: 'Please describe the music you want to create.',
+        description: 'Please describe the audio you want to create.',
       });
       return;
     }
 
     setLoading(true);
-    setAudioUrl(null);
 
     try {
       const result = await textToSpeech(prompt);
       if (result.media) {
-        setAudioUrl(result.media);
-        toast({
-          title: 'Music Generated!',
-          description: 'Your AI-created audio is ready to play.',
+        setTracks((prevTracks) => {
+          const newTracks = [...prevTracks];
+          const firstTrack = newTracks[0];
+          if (firstTrack) {
+            const newClip = {
+              id: Date.now(),
+              url: result.media,
+              prompt: prompt,
+              start: 0,
+              end: 10, // Dummy duration
+            };
+            firstTrack.clips.push(newClip);
+          }
+          return newTracks;
         });
+
+        toast({
+          title: 'Audio Generated!',
+          description: 'Your AI-created audio clip has been added to the timeline.',
+        });
+        setPrompt('');
       }
     } catch (error) {
       console.error('Error generating music:', error);
@@ -50,59 +105,102 @@ export default function MusicDonPage() {
       setLoading(false);
     }
   };
+  
+  const timelineWidth = 1000; // pixels
+  const totalSeconds = 60;
 
   return (
-    <div className="flex flex-col min-h-screen animated-gradient-bg">
+    <div className="flex flex-col min-h-screen bg-background text-foreground">
       <Header />
-      <main className="flex-grow container mx-auto px-4 py-24">
-        <div className="text-center mb-12">
-          <h1 className="font-headline text-5xl md:text-7xl font-bold text-primary neon-glow-primary">
-            Music Don
-          </h1>
-          <p className="mt-4 text-xl text-muted-foreground">
-            Your personal AI recording studio.
-          </p>
+      <main className="flex-grow flex flex-col p-4 gap-4 pt-24">
+        {/* Toolbar */}
+        <Card className="bg-card/80">
+          <CardContent className="p-2 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Button variant="ghost" size="icon"><Move/></Button>
+              <Button variant="ghost" size="icon"><Scissors/></Button>
+              <Button variant="ghost" size="icon"><Mic/></Button>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button variant="ghost" size="icon"><Rewind /></Button>
+              <Button variant="ghost" size="icon" className="w-12 h-12 bg-primary/20 text-primary hover:bg-primary/30"><Play className="w-8 h-8" /></Button>
+              <Button variant="ghost" size="icon"><Pause/></Button>
+              <Button variant="ghost" size="icon"><FastForward /></Button>
+            </div>
+            <div className="text-2xl font-mono">00:00:00</div>
+          </CardContent>
+        </Card>
+
+        <div className="flex-grow flex gap-4">
+          {/* Track List */}
+          <div className="w-64 flex flex-col gap-2">
+            {tracks.map((track, trackIndex) => (
+                <Card key={track.id} className="p-2 space-y-2 bg-card/80">
+                    <p className="font-bold truncate">{track.name}</p>
+                    <div className="flex items-center gap-2">
+                        <Button size="sm" variant={track.isMuted ? 'destructive' : 'outline'}>M</Button>
+                        <Button size="sm" variant={track.isSolo ? 'accent' : 'outline'}>S</Button>
+                        <Volume2 className="text-muted-foreground" />
+                        <Slider defaultValue={[track.volume]} max={100} step={1} className="w-full" />
+                    </div>
+                </Card>
+            ))}
+             <Button variant="outline" className="w-full mt-2"><Plus className="mr-2"/> Add Track</Button>
+          </div>
+
+          {/* Timeline */}
+          <Card className="flex-grow bg-card/50 p-2 overflow-x-auto">
+             <div className="relative" style={{width: `${timelineWidth}px`}}>
+                {/* Time Ruler */}
+                <div className="h-6 flex items-center border-b border-border">
+                  {Array.from({ length: totalSeconds / 5 + 1 }).map((_, i) => (
+                    <div key={i} className="text-xs text-muted-foreground w-20 text-left border-l border-border/50 pl-1">
+                      {i * 5}s
+                    </div>
+                  ))}
+                </div>
+                {/* Tracks Container */}
+                <div className="space-y-2 mt-2">
+                   {tracks.map(track => (
+                    <div key={track.id} className="h-16 bg-background/50 rounded-md relative">
+                      {track.clips.map(clip => (
+                        <div 
+                           key={clip.id}
+                           className="absolute h-full bg-primary/50 border border-primary rounded-md p-2 overflow-hidden flex items-center"
+                           style={{
+                              left: `${(clip.start / totalSeconds) * timelineWidth}px`,
+                              width: `${((clip.end - clip.start) / totalSeconds) * timelineWidth}px`
+                           }}
+                        >
+                            <p className="text-xs text-primary-foreground truncate">{clip.prompt}</p>
+                        </div>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+            </div>
+          </Card>
         </div>
-        <Card className="max-w-4xl mx-auto bg-card/50 card-border-glow">
-          <CardHeader>
-            <CardTitle>AI Music Generation</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-6">
-            <div className="space-y-2">
-              <label htmlFor="music-prompt">Describe the music you want to create.</label>
+
+        {/* AI Generation Panel */}
+        <Card className="bg-card/80">
+          <CardContent className="p-4 space-y-4">
               <Textarea
                 id="music-prompt"
-                placeholder="e.g., An epic cinematic orchestral piece with a choir, suitable for a movie trailer."
+                placeholder="e.g., An epic cinematic orchestral piece with a choir..."
                 value={prompt}
                 onChange={(e) => setPrompt(e.target.value)}
-                rows={4}
+                rows={3}
+                className="bg-background"
               />
-            </div>
-
-            <Button
-              onClick={handleGenerateMusic}
-              disabled={loading || !prompt}
-              className="w-full"
-            >
-              {loading ? (
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-              ) : (
-                <Music className="mr-2" />
-              )}
-              Generate Music
-            </Button>
-
-            {audioUrl && (
-              <div className="pt-4">
-                <h3 className="text-lg font-semibold mb-2">Generated Audio</h3>
-                <audio controls src={audioUrl} className="w-full">
-                  Your browser does not support the audio element.
-                </audio>
-              </div>
-            )}
-             <p className="text-xs text-center pt-4 text-muted-foreground">
-              Coming Soon: A full-featured digital audio workstation to produce, mix, and master your music.
-            </p>
+              <Button
+                onClick={handleGenerateMusic}
+                disabled={loading || !prompt}
+                className="w-full"
+              >
+                {loading ? <Loader2 className="animate-spin" /> : <Music />}
+                Generate & Add to Timeline
+              </Button>
           </CardContent>
         </Card>
       </main>
