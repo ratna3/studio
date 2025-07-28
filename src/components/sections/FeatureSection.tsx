@@ -1,8 +1,11 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import type { ReactNode } from 'react';
 import { MotionWrapper } from "../common/MotionWrapper";
+import { Button } from "../ui/button";
+import { ArrowRight } from "lucide-react";
 
 export interface Feature {
   icon: ReactNode;
@@ -10,6 +13,7 @@ export interface Feature {
   description: string;
   imageUrl: string;
   imageHint: string;
+  link: string;
 }
 
 interface FeatureSectionProps {
@@ -20,7 +24,7 @@ interface FeatureSectionProps {
 }
 
 export const FeatureSection = ({ feature, reverse = false, isLast = false, isIDE = false }: FeatureSectionProps) => {
-  const { icon, title, description, imageUrl, imageHint } = feature;
+  const { icon, title, description, imageUrl, imageHint, link } = feature;
 
   return (
     <section id={isIDE ? "ide" : undefined} className="relative flex items-center justify-center overflow-hidden py-24 px-4">
@@ -32,9 +36,14 @@ export const FeatureSection = ({ feature, reverse = false, isLast = false, isIDE
               {icon}
               <h2 className="font-headline text-3xl md:text-4xl font-bold text-primary neon-glow-primary">{title}</h2>
             </div>
-            <p className="text-lg text-muted-foreground leading-relaxed text-balance">
+            <p className="text-lg text-muted-foreground leading-relaxed text-balance mb-6">
               {description}
             </p>
+            <Link href={link}>
+               <Button variant="outline" className="border-accent text-accent hover:bg-accent hover:text-accent-foreground hover:shadow-lg hover:neon-glow-accent transition-all duration-300">
+                Get Started <ArrowRight className="ml-2" />
+              </Button>
+            </Link>
           </div>
           
           <div className="w-full md:w-1/2 lg:w-6/12">

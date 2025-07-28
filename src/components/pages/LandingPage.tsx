@@ -10,28 +10,32 @@ const features: Feature[] = [
     title: "Image Don",
     description: "Experience professional-grade photo editing with a comprehensive suite of tools. From complex layer management to precise color correction and advanced filters, Image Don provides the power and flexibility to bring your creative vision to life.",
     imageUrl: "https://placehold.co/800x600.png",
-    imageHint: "photo editing interface"
+    imageHint: "photo editing interface",
+    link: "/image-don"
   },
   {
     icon: <Video size={32} className="text-primary" />,
     title: "Video Don",
-    description: "Dive into multi-track video editing with a powerful, timeline-based interface. Handle сотні of video and audio tracks, utilize advanced effects and transitions, and craft compelling stories with the precision of a professional suite.",
+    description: "Dive into multi-track video editing with a powerful, timeline-based interface. Handle hundreds of video and audio tracks, utilize advanced effects and transitions, and craft compelling stories with the precision of a professional suite.",
     imageUrl: "https://placehold.co/800x600.png",
-    imageHint: "video editing timeline"
+    imageHint: "video editing timeline",
+    link: "/video-don"
   },
   {
     icon: <Mic size={32} className="text-primary" />,
     title: "Music Don",
     description: "Produce, mix, and master your music with a full-featured digital audio workstation. From composing melodies with a rich set of instruments to arranging complex tracks and exporting in high-quality formats, Music Don is your personal recording studio.",
     imageUrl: "https://placehold.co/800x600.png",
-    imageHint: "audio waveform editor"
+    imageHint: "audio waveform editor",
+    link: "/music-don"
   },
   {
     icon: <Code size={32} className="text-primary" />,
     title: "DON.AI <> Code",
     description: "Supercharge your coding workflow with a powerful AI assistant. Our integrated development environment offers intelligent code completion, in-depth explanations, and automated bug detection to help you write better code, faster.",
     imageUrl: "https://placehold.co/800x600.png",
-    imageHint: "code editor dark"
+    imageHint: "code editor dark",
+    link: "/code-don"
   },
 ];
 
