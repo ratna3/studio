@@ -1,4 +1,5 @@
 
+
 // src/app/image-don/editor/page.tsx
 'use client'
 
@@ -8,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Separator } from '@/components/ui/separator';
+import { Input } from '@/components/ui/input';
 import {
   Menubar,
   MenubarContent,
@@ -21,6 +23,13 @@ import {
   MenubarSubContent,
   MenubarCheckboxItem,
 } from "@/components/ui/menubar";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import {
   Move,
   Crop,
@@ -53,7 +62,8 @@ import {
   CheckSquare,
   PenTool,
   GitBranch,
-  Squirrel
+  Squirrel,
+  Search
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import Image from 'next/image';
@@ -61,6 +71,7 @@ import { Slider } from '@/components/ui/slider';
 import { Label } from '@/components/ui/label';
 import { motion } from 'framer-motion';
 import { imageGeneration } from '@/ai/flows/image-generation';
+import { findFont } from '@/ai/flows/font-finder';
 import { useToast } from '@/hooks/use-toast';
 import { SnakeLoader } from '@/components/common/SnakeLoader';
 
@@ -107,50 +118,27 @@ const blendModes = [
     'Normal', 'Multiply', 'Screen', 'Overlay', 'Darken', 'Lighten', 'ColorDodge', 'ColorBurn', 'HardLight', 'SoftLight'
 ];
 
+const initialFonts = [
+  "Arial", "Verdana", "Georgia", "Times New Roman", "Courier New", "Lucida Console"
+];
+
 export default function ImageEditorPage() {
     const [activeTool, setActiveTool] = useState('Move');
     const [layers, setLayers] = useState(initialLayers);
     const [activeLayer, setActiveLayer] = useState(4);
-    const [isHeaderHidden, setIsHeaderHidden] = useState(false);
     const [imageUrl, setImageUrl] = useState<string | null>(null);
     const [isSelecting, setIsSelecting] = useState(false);
     const [selectionRect, setSelectionRect] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
     const [startPoint, setStartPoint] = useState<{ x: number; y: number } | null>(null);
     const [loading, setLoading] = useState(false);
+    const [loadingMessage, setLoadingMessage] = useState<string | null>(null);
     const { toast } = useToast();
-    const headerTimeoutRef = useRef<NodeJS.Timeout | null>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
     const canvasRef = useRef<HTMLDivElement>(null);
+    const [fontSearchQuery, setFontSearchQuery] = useState("");
+    const [availableFonts, setAvailableFonts] = useState(initialFonts);
+    const [selectedFont, setSelectedFont] = useState("Arial");
 
-    useEffect(() => {
-      const handleMouseMove = (event: MouseEvent) => {
-        if (event.clientY < 80) {
-          setIsHeaderHidden(false);
-        }
-        
-        if (headerTimeoutRef.current) {
-          clearTimeout(headerTimeoutRef.current);
-        }
-        
-        headerTimeoutRef.current = setTimeout(() => {
-          setIsHeaderHidden(true);
-        }, 4000);
-      };
-
-      headerTimeoutRef.current = setTimeout(() => {
-        setIsHeaderHidden(true);
-      }, 4000);
-
-      window.addEventListener('mousemove', handleMouseMove);
-
-      return () => {
-        if (headerTimeoutRef.current) {
-          clearTimeout(headerTimeoutRef.current);
-        }
-        window.removeEventListener('mousemove', handleMouseMove);
-      };
-    }, []);
-    
     const toggleLayerVisibility = (id: number) => {
         setLayers(layers.map(layer => 
             layer.id === id ? { ...layer, visible: !layer.visible } : layer
@@ -202,6 +190,7 @@ export default function ImageEditorPage() {
         return;
       }
       setLoading(true);
+      setLoadingMessage("AI is analyzing the subject...");
       try {
         const result = await imageGeneration({
           prompt: "Remove the background from this image, making it transparent. Preserve the original subject as accurately as possible.",
@@ -224,6 +213,7 @@ export default function ImageEditorPage() {
         });
       } finally {
         setLoading(false);
+        setLoadingMessage(null);
       }
     }
     
@@ -258,12 +248,145 @@ export default function ImageEditorPage() {
         setStartPoint(null);
         
         if (selectionRect && (selectionRect.width > 5 || selectionRect.height > 5)) {
-            console.log("Final selection:", selectionRect);
             runAiSubjectSelection();
         } 
-        // Reset selection rectangle visually after a short delay
         setTimeout(() => setSelectionRect(null), 200);
     };
+
+    const handleFontSearch = async () => {
+      if (!fontSearchQuery) return;
+      setLoading(true);
+      setLoadingMessage(`Searching for font: ${fontSearchQuery}...`);
+      try {
+        const result = await findFont({ query: fontSearchQuery });
+        if (result.fontFamily && result.url) {
+          const fontFace = new FontFace(result.fontFamily, `url(${result.url})`);
+          await fontFace.load();
+          document.fonts.add(fontFace);
+          
+          if (!availableFonts.includes(result.fontFamily)) {
+            setAvailableFonts(prev => [...prev, result.fontFamily]);
+          }
+          setSelectedFont(result.fontFamily);
+          toast({
+            title: "Font loaded!",
+            description: `${result.fontFamily} is now available.`
+          });
+        } else {
+          toast({ variant: 'destructive', title: 'Font not found', description: 'Could not find an open-source version of this font.' });
+        }
+      } catch (error) {
+        console.error("Error finding font:", error);
+        toast({ variant: 'destructive', title: 'AI Font Search Failed', description: 'Could not process the font search.' });
+      } finally {
+        setLoading(false);
+        setLoadingMessage(null);
+      }
+    };
+
+  const renderRightPanel = () => {
+    if (activeTool === 'Text') {
+      return (
+        <Card className="flex-grow rounded-none border-0 shadow-none">
+          <CardHeader className="p-4">
+            <CardTitle className="text-lg flex items-center gap-2">
+              <Type /> Text Options
+            </CardTitle>
+          </CardHeader>
+          <Separator/>
+          <CardContent className="p-4 space-y-4">
+              <div>
+                <Label>Font Family</Label>
+                 <Select value={selectedFont} onValueChange={setSelectedFont}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select a font" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {availableFonts.map(font => <SelectItem key={font} value={font}>{font}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+              </div>
+              <div className="space-y-2">
+                <Label>Find New Font</Label>
+                <div className="flex gap-2">
+                  <Input 
+                    placeholder="e.g., 'Roboto'" 
+                    value={fontSearchQuery}
+                    onChange={(e) => setFontSearchQuery(e.target.value)}
+                  />
+                  <Button size="icon" onClick={handleFontSearch} disabled={loading}><Search/></Button>
+                </div>
+              </div>
+          </CardContent>
+        </Card>
+      )
+    }
+
+    // Default to Layers Panel
+    return (
+      <Card className="flex-grow rounded-none border-0 shadow-none">
+        <CardHeader className="p-4">
+          <CardTitle className="text-lg flex items-center gap-2">
+            <Layers /> Layers
+          </CardTitle>
+        </CardHeader>
+        <Separator/>
+        <CardContent className="p-2 space-y-2">
+           <div className="flex items-center justify-between">
+               <select className="bg-input border-border rounded-md text-sm px-2 py-1">
+                  {blendModes.map(mode => <option key={mode} value={mode}>{mode}</option>)}
+               </select>
+               <div className="flex items-center gap-2">
+                  <Label htmlFor="opacity" className="text-sm">Opacity</Label>
+                  <Slider 
+                    id="opacity"
+                    defaultValue={[layers.find(l => l.id === activeLayer)?.opacity ?? 100]} 
+                    max={100} 
+                    step={1} 
+                    className="w-24"
+                    onValueChange={(value) => handleOpacityChange(activeLayer, value)}
+                  />
+               </div>
+           </div>
+        </CardContent>
+        <Separator/>
+        <CardContent className="p-0">
+          <ScrollArea className="h-[calc(100vh-350px)]">
+            <div className="p-2 space-y-1">
+              {layers.slice().reverse().map(layer => (
+                   <div key={layer.id} 
+                        className={cn("flex items-center gap-2 p-2 rounded-md cursor-pointer", activeLayer === layer.id ? 'bg-primary/20' : 'hover:bg-muted/50')}
+                        onClick={() => setActiveLayer(layer.id)}
+                   >
+                      <Button variant="ghost" size="icon" className="h-6 w-6" onClick={(e) => {e.stopPropagation(); toggleLayerVisibility(layer.id);}}>
+                          {layer.visible ? <Eye className="h-4 w-4"/> : <EyeOff className="h-4 w-4 text-muted-foreground"/>}
+                      </Button>
+                      <div className="w-12 h-8 bg-muted rounded-sm border border-border relative overflow-hidden">
+                          {imageUrl && layer.type === 'image' && (
+                            <Image
+                              src={imageUrl}
+                              alt={layer.name}
+                              layout="fill"
+                              objectFit="cover"
+                            />
+                          )}
+                      </div>
+                      <span className="flex-grow text-sm truncate">{layer.name}</span>
+                  </div>
+              ))}
+            </div>
+          </ScrollArea>
+        </CardContent>
+         <Separator/>
+          <div className="p-2 flex justify-around items-center">
+              <Button variant="ghost" size="icon" title="New Layer"><PlusSquare/></Button>
+              <Button variant="ghost" size="icon" title="Duplicate Layer"><Copy/></Button>
+              <Button variant="ghost" size="icon" title="Adjustments"><SlidersHorizontal/></Button>
+              <Button variant="ghost" size="icon" title="Delete Layer" className="hover:text-destructive"><Trash2/></Button>
+          </div>
+      </Card>
+    );
+  }
 
   return (
     <div className="flex flex-col h-screen bg-background text-foreground">
@@ -434,7 +557,7 @@ export default function ImageEditorPage() {
                 onMouseDown={handleMouseDown}
                 onMouseMove={handleMouseMove}
                 onMouseUp={handleMouseUp}
-                onMouseLeave={handleMouseUp} // End selection if mouse leaves canvas
+                onMouseLeave={handleMouseUp}
              >
                 {imageUrl && (
                   <Image
@@ -457,8 +580,9 @@ export default function ImageEditorPage() {
                     />
                 )}
                  {loading && (
-                  <div className="absolute inset-0 flex items-center justify-center bg-background/70 z-20">
+                  <div className="absolute inset-0 flex flex-col items-center justify-center bg-background/70 z-20">
                     <SnakeLoader className="w-12 h-12" />
+                    {loadingMessage && <p className="mt-4 text-sm text-foreground">{loadingMessage}</p>}
                   </div>
                 )}
             </div>
@@ -466,72 +590,10 @@ export default function ImageEditorPage() {
 
           {/* Right Panel */}
           <aside className="w-80 bg-card/50 border-l border-border flex flex-col">
-            <Card className="flex-grow rounded-none border-0 shadow-none">
-              <CardHeader className="p-4">
-                <CardTitle className="text-lg flex items-center gap-2">
-                  <Layers /> Layers
-                </CardTitle>
-              </CardHeader>
-              <Separator/>
-              <CardContent className="p-2 space-y-2">
-                 <div className="flex items-center justify-between">
-                     <select className="bg-input border-border rounded-md text-sm px-2 py-1">
-                        {blendModes.map(mode => <option key={mode} value={mode}>{mode}</option>)}
-                     </select>
-                     <div className="flex items-center gap-2">
-                        <Label htmlFor="opacity" className="text-sm">Opacity</Label>
-                        <Slider 
-                          id="opacity"
-                          defaultValue={[layers.find(l => l.id === activeLayer)?.opacity ?? 100]} 
-                          max={100} 
-                          step={1} 
-                          className="w-24"
-                          onValueChange={(value) => handleOpacityChange(activeLayer, value)}
-                        />
-                     </div>
-                 </div>
-              </CardContent>
-              <Separator/>
-              <CardContent className="p-0">
-                <ScrollArea className="h-[calc(100vh-350px)]">
-                  <div className="p-2 space-y-1">
-                    {layers.slice().reverse().map(layer => (
-                         <div key={layer.id} 
-                              className={cn("flex items-center gap-2 p-2 rounded-md cursor-pointer", activeLayer === layer.id ? 'bg-primary/20' : 'hover:bg-muted/50')}
-                              onClick={() => setActiveLayer(layer.id)}
-                         >
-                            <Button variant="ghost" size="icon" className="h-6 w-6" onClick={(e) => {e.stopPropagation(); toggleLayerVisibility(layer.id);}}>
-                                {layer.visible ? <Eye className="h-4 w-4"/> : <EyeOff className="h-4 w-4 text-muted-foreground"/>}
-                            </Button>
-                            <div className="w-12 h-8 bg-muted rounded-sm border border-border relative overflow-hidden">
-                                {imageUrl && layer.type === 'image' && (
-                                  <Image
-                                    src={imageUrl}
-                                    alt={layer.name}
-                                    layout="fill"
-                                    objectFit="cover"
-                                  />
-                                )}
-                            </div>
-                            <span className="flex-grow text-sm truncate">{layer.name}</span>
-                        </div>
-                    ))}
-                  </div>
-                </ScrollArea>
-              </CardContent>
-               <Separator/>
-                <div className="p-2 flex justify-around items-center">
-                    <Button variant="ghost" size="icon" title="New Layer"><PlusSquare/></Button>
-                    <Button variant="ghost" size="icon" title="Duplicate Layer"><Copy/></Button>
-                    <Button variant="ghost" size="icon" title="Adjustments"><SlidersHorizontal/></Button>
-                    <Button variant="ghost" size="icon" title="Delete Layer" className="hover:text-destructive"><Trash2/></Button>
-                </div>
-            </Card>
+            {renderRightPanel()}
           </aside>
         </div>
       </div>
     </div>
   );
 }
-
-    
