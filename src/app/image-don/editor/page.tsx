@@ -56,6 +56,9 @@ import Image from 'next/image';
 import { Slider } from '@/components/ui/slider';
 import { Label } from '@/components/ui/label';
 import { motion } from 'framer-motion';
+import { imageGeneration } from '@/ai/flows/image-generation';
+import { useToast } from '@/hooks/use-toast';
+import { SnakeLoader } from '@/components/common/SnakeLoader';
 
 const selectionTools = [
   { icon: Move, name: 'Move', shortcut: 'V' },
@@ -105,6 +108,8 @@ export default function ImageEditorPage() {
     const [isSelecting, setIsSelecting] = useState(false);
     const [selectionRect, setSelectionRect] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
     const [startPoint, setStartPoint] = useState<{ x: number; y: number } | null>(null);
+    const [loading, setLoading] = useState(false);
+    const { toast } = useToast();
     const headerTimeoutRef = useRef<NodeJS.Timeout | null>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
     const canvasRef = useRef<HTMLDivElement>(null);
@@ -177,10 +182,42 @@ export default function ImageEditorPage() {
     };
 
     const handleSelectSubject = () => {
-      // Placeholder for AI functionality
-      console.log('Selecting subject...');
-      // Reset selection after triggering
-      setSelectionRect(null);
+      setActiveTool('Lasso');
+      toast({
+        title: "Select Subject Active",
+        description: "Draw a rectangle around the subject you want to select.",
+      });
+    }
+
+    const runAiSubjectSelection = async () => {
+      if (!imageUrl) {
+        toast({ variant: 'destructive', title: 'No Image', description: 'Please load an image before selecting a subject.' });
+        return;
+      }
+      setLoading(true);
+      try {
+        const result = await imageGeneration({
+          prompt: "Identify the main subject in this image and create a new image with the subject isolated on a transparent background.",
+          photoDataUri: imageUrl
+        });
+
+        if (result.media) {
+          setImageUrl(result.media);
+          toast({
+            title: 'Subject Selected!',
+            description: 'The AI has isolated the subject from the background.',
+          });
+        }
+      } catch (error) {
+        console.error("Error during AI subject selection:", error);
+        toast({
+          variant: 'destructive',
+          title: 'AI Selection Failed',
+          description: 'Could not process the subject selection.',
+        });
+      } finally {
+        setLoading(false);
+      }
     }
     
     const handleMouseDown = (e: ReactMouseEvent<HTMLDivElement>) => {
@@ -209,14 +246,16 @@ export default function ImageEditorPage() {
     };
 
     const handleMouseUp = () => {
+        if (!isSelecting) return;
         setIsSelecting(false);
         setStartPoint(null);
-        // Here you would typically trigger the AI or other logic with the final selectionRect
+        
         if (selectionRect && (selectionRect.width > 5 || selectionRect.height > 5)) {
             console.log("Final selection:", selectionRect);
-        } else {
-            setSelectionRect(null); // Clear small or accidental selections
-        }
+            runAiSubjectSelection();
+        } 
+        // Reset selection rectangle visually after a short delay
+        setTimeout(() => setSelectionRect(null), 200);
     };
 
   return (
@@ -421,6 +460,11 @@ export default function ImageEditorPage() {
                             height: `${selectionRect.height}px`,
                         }}
                     />
+                )}
+                 {loading && (
+                  <div className="absolute inset-0 flex items-center justify-center bg-background/70 z-20">
+                    <SnakeLoader className="w-12 h-12" />
+                  </div>
                 )}
             </div>
           </main>
