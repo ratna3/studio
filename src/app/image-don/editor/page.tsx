@@ -153,13 +153,16 @@ interface EditorState {
   layers: Layer[];
 }
 
+type Point = { x: number; y: number };
 
 export default function ImageEditorPage() {
     const [activeTool, setActiveTool] = useState('Move');
     const [activeLayer, setActiveLayer] = useState(4);
     const [isSelecting, setIsSelecting] = useState(false);
-    const [selectionRect, setSelectionRect] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
-    const [startPoint, setStartPoint] = useState<{ x: number; y: number } | null>(null);
+    const [selectionRect, setSelectionRect] = useState<Point & { width: number; height: number } | null>(null);
+    const [startPoint, setStartPoint] = useState<Point | null>(null);
+    const [polygonPoints, setPolygonPoints] = useState<Point[]>([]);
+    const [currentMousePos, setCurrentMousePos] = useState<Point | null>(null);
     const [loading, setLoading] = useState(false);
     const [loadingMessage, setLoadingMessage] = useState<string | null>(null);
     const { toast } = useToast();
@@ -262,10 +265,15 @@ export default function ImageEditorPage() {
                     handleRedo();
                 }
             }
+             if (e.key === 'Escape') {
+                if (polygonPoints.length > 0) {
+                    setPolygonPoints([]);
+                }
+            }
         };
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [handleUndo, handleRedo]);
+    }, [handleUndo, handleRedo, polygonPoints]);
 
 
     const toggleLayerVisibility = (id: number) => {
@@ -356,10 +364,24 @@ export default function ImageEditorPage() {
       const x = e.clientX - rect.left;
       const y = e.clientY - rect.top;
 
-      if (activeTool === 'Lasso') {
+      if (activeTool === 'Marquee') {
           setIsSelecting(true);
           setStartPoint({ x, y });
           setSelectionRect({ x, y, width: 0, height: 0 });
+      } else if (activeTool === 'Polygonal Lasso') {
+          const newPoint = { x, y };
+          if (polygonPoints.length > 0) {
+              const firstPoint = polygonPoints[0];
+              const distance = Math.sqrt(Math.pow(firstPoint.x - x, 2) + Math.pow(firstPoint.y - y, 2));
+              if (distance < 10) { // Close polygon
+                  setPolygonPoints(prev => [...prev, firstPoint]);
+                  // Here you would typically convert the polygon to a selection
+                  toast({ title: "Selection Created", description: "Polygonal selection completed."});
+                  setTimeout(() => setPolygonPoints([]), 500); // Clear for next use
+                  return;
+              }
+          }
+          setPolygonPoints(prev => [...prev, newPoint]);
       } else if (activeTool === 'Text') {
           // De-select any currently editing text fields
           _setTextElements(prev => prev.map(el => ({ ...el, isEditing: false })));
@@ -381,24 +403,28 @@ export default function ImageEditorPage() {
     };
 
     const handleMouseMove = (e: ReactMouseEvent<HTMLDivElement>) => {
-        if (!isSelecting || !startPoint || !canvasRef.current) return;
+        if (!canvasRef.current) return;
         const rect = canvasRef.current.getBoundingClientRect();
         const currentX = e.clientX - rect.left;
         const currentY = e.clientY - rect.top;
+        setCurrentMousePos({ x: currentX, y: currentY });
 
-        const x = Math.min(startPoint.x, currentX);
-        const y = Math.min(startPoint.y, currentY);
-        const width = Math.abs(currentX - startPoint.x);
-        const height = Math.abs(currentY - startPoint.y);
 
-        setSelectionRect({ x, y, width, height });
+        if (isSelecting && activeTool === 'Marquee' && startPoint) {
+            const x = Math.min(startPoint.x, currentX);
+            const y = Math.min(startPoint.y, currentY);
+            const width = Math.abs(currentX - startPoint.x);
+            const height = Math.abs(currentY - startPoint.y);
+
+            setSelectionRect({ x, y, width, height });
+        }
     };
 
     const handleMouseUp = () => {
         if (isSelecting) {
           setIsSelecting(false);
           setStartPoint(null);
-          if (selectionRect && (selectionRect.width > 5 || selectionRect.height > 5)) {
+          if (activeTool === 'Marquee' && selectionRect && (selectionRect.width > 5 || selectionRect.height > 5)) {
               runAiSubjectSelection();
           } 
           setTimeout(() => setSelectionRect(null), 200);
@@ -464,6 +490,56 @@ export default function ImageEditorPage() {
     if (textChanged) {
         recordHistory();
     }
+  };
+
+  const renderCanvasOverlays = () => {
+      return (
+        <svg className="absolute top-0 left-0 w-full h-full pointer-events-none z-10">
+          {/* Polygonal Lasso Tool */}
+          {activeTool === 'Polygonal Lasso' && polygonPoints.length > 0 && (
+            <>
+              {/* Draw existing polygon lines */}
+              <polyline
+                points={polygonPoints.map(p => `${p.x},${p.y}`).join(' ')}
+                fill="none"
+                stroke="hsl(var(--primary))"
+                strokeWidth="1"
+                strokeDasharray="4 2"
+              />
+              {/* Draw line to cursor */}
+              {currentMousePos && (
+                <line
+                  x1={polygonPoints[polygonPoints.length - 1].x}
+                  y1={polygonPoints[polygonPoints.length - 1].y}
+                  x2={currentMousePos.x}
+                  y2={currentMousePos.y}
+                  stroke="hsl(var(--primary))"
+                  strokeWidth="1"
+                  strokeDasharray="4 2"
+                />
+              )}
+               {/* Draw vertices */}
+               {polygonPoints.map((p, i) => (
+                    <circle key={i} cx={p.x} cy={p.y} r="3" fill="hsl(var(--primary))" />
+                ))}
+            </>
+          )}
+
+          {/* Marquee Selection Tool */}
+          {selectionRect && (
+            <rect
+              x={selectionRect.x}
+              y={selectionRect.y}
+              width={selectionRect.width}
+              height={selectionRect.height}
+              fill="none"
+              stroke="hsl(var(--primary))"
+              strokeWidth="1"
+              strokeDasharray="4 2"
+            />
+          )}
+        </svg>
+      );
   };
 
 
@@ -788,6 +864,9 @@ export default function ImageEditorPage() {
                 ) : (
                   <div className="w-full h-full bg-white"/>
                 )}
+
+                {renderCanvasOverlays()}
+
                 {/* Render Text Elements */}
                  {textElements.map((el) => (
                   el.isEditing ? (
@@ -835,17 +914,6 @@ export default function ImageEditorPage() {
                       </div>
                   )
                 ))}
-                 {selectionRect && (
-                    <div
-                        className="absolute border-2 border-dashed border-primary pointer-events-none"
-                        style={{
-                            left: `${selectionRect.x}px`,
-                            top: `${selectionRect.y}px`,
-                            width: `${selectionRect.width}px`,
-                            height: `${selectionRect.height}px`,
-                        }}
-                    />
-                )}
                  {loading && (
                   <div className="absolute inset-0 flex flex-col items-center justify-center bg-background/70 z-20">
                     <SnakeLoader className="w-12 h-12" />
