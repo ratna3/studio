@@ -117,7 +117,7 @@ export default function ImageEditorPage() {
       <Header />
       <div className="flex-grow flex flex-col pt-16">
         {/* Menu Bar */}
-        <div className="bg-card/80 border-b border-border px-4">
+        <div className="absolute top-20 left-0 right-0 z-40 bg-card/80 border-b border-border px-4">
            <Menubar className="border-none bg-transparent p-0">
               <MenubarMenu>
                 <MenubarTrigger><File className="mr-2"/>File</MenubarTrigger>
@@ -238,7 +238,7 @@ export default function ImageEditorPage() {
             </Menubar>
         </div>
 
-        <div className="flex-grow flex overflow-hidden">
+        <div className="flex-grow flex overflow-hidden pt-10">
           {/* Toolbar */}
           <div className="w-16 bg-card/50 flex flex-col items-center p-2 border-r border-border space-y-1">
             {selectionTools.map((tool) => (

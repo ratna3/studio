@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Button } from '@/components/ui/button';
@@ -11,10 +11,12 @@ import { motion } from 'framer-motion';
 export const Header = () => {
   const [scrolled, setScrolled] = useState(false);
   const pathname = usePathname();
+  const [isHeaderVisible, setIsHeaderVisible] = useState(true);
+  const timeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   const isEditorPage = 
     pathname.startsWith('/code-don') ||
-    pathname.startsWith('/image-don') ||
+    pathname.startsWith('/image-don/editor') ||
     pathname.startsWith('/video-don') ||
     pathname.startsWith('/music-don');
 
@@ -22,15 +24,57 @@ export const Header = () => {
     const handleScroll = () => {
       setScrolled(window.scrollY > 10);
     };
-    window.addEventListener('scroll', handleScroll);
-    return () => window.removeEventListener('scroll', handleScroll);
-  }, []);
+    
+    if (!isEditorPage) {
+      window.addEventListener('scroll', handleScroll);
+      return () => window.removeEventListener('scroll', handleScroll);
+    }
+  }, [isEditorPage]);
+
+  useEffect(() => {
+    if (!isEditorPage) {
+      setIsHeaderVisible(true);
+      return;
+    }
+
+    const handleMouseMove = (event: MouseEvent) => {
+      // Show header if mouse is near the top
+      if (event.clientY < 80) {
+        setIsHeaderVisible(true);
+      }
+      
+      // Reset the hide timer whenever the mouse moves
+      if (timeoutRef.current) {
+        clearTimeout(timeoutRef.current);
+      }
+      
+      // Set a new timer to hide the header
+      timeoutRef.current = setTimeout(() => {
+        setIsHeaderVisible(false);
+      }, 4000);
+    };
+
+    // Initial timer
+    timeoutRef.current = setTimeout(() => {
+      setIsHeaderVisible(false);
+    }, 4000);
+
+    window.addEventListener('mousemove', handleMouseMove);
+
+    return () => {
+      if (timeoutRef.current) {
+        clearTimeout(timeoutRef.current);
+      }
+      window.removeEventListener('mousemove', handleMouseMove);
+    };
+  }, [isEditorPage]);
+
 
   return (
     <motion.header 
-      initial={{ y: -100 }}
-      animate={{ y: 0 }}
-      transition={{ duration: 0.5 }}
+      initial={{ y: 0 }}
+      animate={{ y: isHeaderVisible || !isEditorPage ? 0 : -100 }}
+      transition={{ duration: 0.5, ease: 'easeInOut' }}
       className={cn(
         "fixed top-0 left-0 right-0 z-50 transition-all duration-300",
         (scrolled || isEditorPage) ? "bg-background/80 backdrop-blur-lg border-b border-primary/20" : "bg-transparent"
