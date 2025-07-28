@@ -11,7 +11,7 @@
 import {ai} from '@/ai/genkit';
 import {z} from 'genkit';
 
-export const ImageGenerationInputSchema = z.object({
+const ImageGenerationInputSchema = z.object({
   prompt: z.string().describe('The prompt for the image to generate.'),
   photoDataUri: z.string().optional().describe(
     "An optional photo of something, as a data URI that must include a MIME type and use Base64 encoding. Expected format: 'data:<mimetype>;base64,<encoded_data>'. When provided, the prompt will be used to edit this photo."
@@ -19,7 +19,7 @@ export const ImageGenerationInputSchema = z.object({
 });
 export type ImageGenerationInput = z.infer<typeof ImageGenerationInputSchema>;
 
-export const ImageGenerationOutputSchema = z.object({
+const ImageGenerationOutputSchema = z.object({
   media: z.string().describe("The generated image as a data URI. Expected format: 'data:image/png;base64,<encoded_data>'."),
 });
 export type ImageGenerationOutput = z.infer<typeof ImageGenerationOutputSchema>;
