@@ -1,3 +1,4 @@
+
 // src/app/image-don/editor/page.tsx
 'use client'
 
@@ -111,7 +112,7 @@ export default function ImageEditorPage() {
     const [layers, setLayers] = useState(initialLayers);
     const [activeLayer, setActiveLayer] = useState(4);
     const [isHeaderHidden, setIsHeaderHidden] = useState(false);
-    const [imageUrl, setImageUrl] = useState<string | null>("https://placehold.co/800x600.png");
+    const [imageUrl, setImageUrl] = useState<string | null>(null);
     const [isSelecting, setIsSelecting] = useState(false);
     const [selectionRect, setSelectionRect] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
     const [startPoint, setStartPoint] = useState<{ x: number; y: number } | null>(null);
@@ -532,3 +533,5 @@ export default function ImageEditorPage() {
     </div>
   );
 }
+
+    
