@@ -1,7 +1,7 @@
 // src/app/image-don/editor/page.tsx
 'use client'
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, MouseEvent as ReactMouseEvent } from 'react';
 import { Header } from '@/components/layout/Header';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -102,8 +102,13 @@ export default function ImageEditorPage() {
     const [activeLayer, setActiveLayer] = useState(4);
     const [isHeaderHidden, setIsHeaderHidden] = useState(false);
     const [imageUrl, setImageUrl] = useState<string | null>("https://placehold.co/800x600.png");
+    const [isSelecting, setIsSelecting] = useState(false);
+    const [selectionRect, setSelectionRect] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
+    const [startPoint, setStartPoint] = useState<{ x: number; y: number } | null>(null);
     const headerTimeoutRef = useRef<NodeJS.Timeout | null>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
+    const canvasRef = useRef<HTMLDivElement>(null);
+
 
     useEffect(() => {
       const handleMouseMove = (event: MouseEvent) => {
@@ -169,6 +174,49 @@ export default function ImageEditorPage() {
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
+    };
+
+    const handleSelectSubject = () => {
+      // Placeholder for AI functionality
+      console.log('Selecting subject...');
+      // Reset selection after triggering
+      setSelectionRect(null);
+    }
+    
+    const handleMouseDown = (e: ReactMouseEvent<HTMLDivElement>) => {
+      if (activeTool !== 'Lasso') return;
+      setIsSelecting(true);
+      if (!canvasRef.current) return;
+      const rect = canvasRef.current.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      setStartPoint({ x, y });
+      setSelectionRect({ x, y, width: 0, height: 0 });
+    };
+
+    const handleMouseMove = (e: ReactMouseEvent<HTMLDivElement>) => {
+        if (!isSelecting || !startPoint || !canvasRef.current) return;
+        const rect = canvasRef.current.getBoundingClientRect();
+        const currentX = e.clientX - rect.left;
+        const currentY = e.clientY - rect.top;
+
+        const x = Math.min(startPoint.x, currentX);
+        const y = Math.min(startPoint.y, currentY);
+        const width = Math.abs(currentX - startPoint.x);
+        const height = Math.abs(currentY - startPoint.y);
+
+        setSelectionRect({ x, y, width, height });
+    };
+
+    const handleMouseUp = () => {
+        setIsSelecting(false);
+        setStartPoint(null);
+        // Here you would typically trigger the AI or other logic with the final selectionRect
+        if (selectionRect && (selectionRect.width > 5 || selectionRect.height > 5)) {
+            console.log("Final selection:", selectionRect);
+        } else {
+            setSelectionRect(null); // Clear small or accidental selections
+        }
     };
 
   return (
@@ -251,7 +299,7 @@ export default function ImageEditorPage() {
                   <MenubarItem>Deselect <MenubarShortcut>Ctrl+D</MenubarShortcut></MenubarItem>
                   <MenubarItem>Inverse <MenubarShortcut>Ctrl+Shift+I</MenubarShortcut></MenubarItem>
                   <MenubarSeparator/>
-                  <MenubarItem>Select Subject</MenubarItem>
+                  <MenubarItem onClick={handleSelectSubject}>Select Subject</MenubarItem>
                   <MenubarItem>Color Range</MenubarItem>
                 </MenubarContent>
               </MenubarMenu>
@@ -346,7 +394,14 @@ export default function ImageEditorPage() {
 
           {/* Main Content */}
           <main className="flex-grow flex items-center justify-center bg-background/80 overflow-auto p-4">
-             <div className="relative w-[800px] h-[600px] bg-muted/20 shadow-lg">
+             <div 
+                ref={canvasRef}
+                className="relative w-[800px] h-[600px] bg-muted/20 shadow-lg cursor-crosshair"
+                onMouseDown={handleMouseDown}
+                onMouseMove={handleMouseMove}
+                onMouseUp={handleMouseUp}
+                onMouseLeave={handleMouseUp} // End selection if mouse leaves canvas
+             >
                 {imageUrl && (
                   <Image
                     src={imageUrl}
@@ -355,6 +410,17 @@ export default function ImageEditorPage() {
                     data-ai-hint="abstract art"
                     className="object-contain pointer-events-none"
                   />
+                )}
+                 {selectionRect && (
+                    <div
+                        className="absolute border-2 border-dashed border-primary pointer-events-none"
+                        style={{
+                            left: `${selectionRect.x}px`,
+                            top: `${selectionRect.y}px`,
+                            width: `${selectionRect.width}px`,
+                            height: `${selectionRect.height}px`,
+                        }}
+                    />
                 )}
             </div>
           </main>
