@@ -63,7 +63,8 @@ import {
   PenTool,
   GitBranch,
   Squirrel,
-  Search
+  Search,
+  Palette
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import Image from 'next/image';
@@ -142,6 +143,9 @@ export default function ImageEditorPage() {
     const [fontSearchQuery, setFontSearchQuery] = useState("");
     const [availableFonts, setAvailableFonts] = useState(initialFonts);
     const [selectedFont, setSelectedFont] = useState("Arial");
+    const [foregroundColor, setForegroundColor] = useState('#00FFFF'); // Neon Cyan
+    const colorInputRef = useRef<HTMLInputElement>(null);
+
 
     const toggleLayerVisibility = (id: number) => {
         setLayers(layers.map(layer => 
@@ -289,41 +293,62 @@ export default function ImageEditorPage() {
     };
 
   const renderRightPanel = () => {
-    if (activeTool === 'Text') {
+    const isTextOrShape = activeTool === 'Text' || activeTool === 'Rectangle Tool';
+
+    if (isTextOrShape) {
       return (
         <Card className="flex-grow rounded-none border-0 shadow-none">
           <CardHeader className="p-4">
             <CardTitle className="text-lg flex items-center gap-2">
-              <Type /> Text Options
+              {activeTool === 'Text' ? <Type /> : <CheckSquare />} {activeTool} Options
             </CardTitle>
           </CardHeader>
           <Separator/>
           <CardContent className="p-4 space-y-4">
-              <div>
-                <Label>Font Family</Label>
-                 <Select value={selectedFont} onValueChange={setSelectedFont}>
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select a font" style={{ fontFamily: selectedFont }}/>
-                    </SelectTrigger>
-                    <SelectContent>
-                      {availableFonts.sort().map(font => (
-                        <SelectItem key={font} value={font} style={{ fontFamily: font }}>
-                          {font}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-              </div>
-              <div className="space-y-2">
-                <Label>Find New Font</Label>
-                <div className="flex gap-2">
-                  <Input 
-                    placeholder="e.g., 'Roboto'" 
-                    value={fontSearchQuery}
-                    onChange={(e) => setFontSearchQuery(e.target.value)}
-                  />
-                  <Button size="icon" onClick={handleFontSearch} disabled={loading}><Search/></Button>
+            {activeTool === 'Text' && (
+              <>
+                <div>
+                  <Label>Font Family</Label>
+                   <Select value={selectedFont} onValueChange={setSelectedFont}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select a font" style={{ fontFamily: selectedFont }}/>
+                      </SelectTrigger>
+                      <SelectContent>
+                        {availableFonts.sort().map(font => (
+                          <SelectItem key={font} value={font} style={{ fontFamily: font }}>
+                            {font}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                 </div>
+                <div className="space-y-2">
+                  <Label>Find New Font</Label>
+                  <div className="flex gap-2">
+                    <Input 
+                      placeholder="e.g., 'Roboto'" 
+                      value={fontSearchQuery}
+                      onChange={(e) => setFontSearchQuery(e.target.value)}
+                    />
+                    <Button size="icon" onClick={handleFontSearch} disabled={loading}><Search/></Button>
+                  </div>
+                </div>
+              </>
+            )}
+             <div>
+                <Label>Color</Label>
+                <div 
+                  className="w-full h-10 rounded-md border border-input"
+                  style={{ backgroundColor: foregroundColor }}
+                  onClick={() => colorInputRef.current?.click()}
+                />
+                <input
+                    ref={colorInputRef}
+                    type="color"
+                    value={foregroundColor}
+                    onChange={(e) => setForegroundColor(e.target.value)}
+                    className="absolute invisible"
+                />
               </div>
           </CardContent>
         </Card>
@@ -555,13 +580,20 @@ export default function ImageEditorPage() {
                 <tool.icon className="w-5 h-5" />
               </Button>
             ))}
+             <Separator className="my-2"/>
+             <div 
+                className="w-10 h-10 rounded-md border-2 cursor-pointer"
+                style={{ backgroundColor: foregroundColor, borderColor: foregroundColor === '#1A1A1A' ? 'hsl(var(--border))' : 'transparent' }}
+                onClick={() => colorInputRef.current?.click()}
+                title="Set Foreground Color"
+              />
           </div>
 
           {/* Main Content */}
           <main className="flex-grow flex items-center justify-center bg-background/80 overflow-auto p-4">
              <div 
                 ref={canvasRef}
-                className="relative w-[800px] h-[600px] bg-muted/20 shadow-lg cursor-crosshair"
+                className="relative w-[800px] h-[600px] bg-muted/20 shadow-lg cursor-crosshair bg-white"
                 onMouseDown={handleMouseDown}
                 onMouseMove={handleMouseMove}
                 onMouseUp={handleMouseUp}
@@ -572,7 +604,6 @@ export default function ImageEditorPage() {
                     src={imageUrl}
                     alt="Editing Canvas"
                     fill
-                    data-ai-hint="abstract art"
                     className="object-contain pointer-events-none"
                   />
                 )}
