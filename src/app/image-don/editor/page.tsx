@@ -127,6 +127,17 @@ const initialFonts = [
   "Poppins", "Noto Sans", "Merriweather", "Playfair Display", "Inter", "Space Grotesk"
 ];
 
+interface TextElement {
+  id: number;
+  content: string;
+  x: number;
+  y: number;
+  fontFamily: string;
+  color: string;
+  fontSize: number;
+  isEditing: boolean;
+}
+
 export default function ImageEditorPage() {
     const [activeTool, setActiveTool] = useState('Move');
     const [layers, setLayers] = useState(initialLayers);
@@ -145,6 +156,7 @@ export default function ImageEditorPage() {
     const [selectedFont, setSelectedFont] = useState("Arial");
     const [foregroundColor, setForegroundColor] = useState('#00FFFF'); // Neon Cyan
     const colorInputRef = useRef<HTMLInputElement>(null);
+    const [textElements, setTextElements] = useState<TextElement[]>([]);
 
 
     const toggleLayerVisibility = (id: number) => {
@@ -226,14 +238,32 @@ export default function ImageEditorPage() {
     }
     
     const handleMouseDown = (e: ReactMouseEvent<HTMLDivElement>) => {
-      if (activeTool !== 'Lasso') return;
-      setIsSelecting(true);
       if (!canvasRef.current) return;
       const rect = canvasRef.current.getBoundingClientRect();
       const x = e.clientX - rect.left;
       const y = e.clientY - rect.top;
-      setStartPoint({ x, y });
-      setSelectionRect({ x, y, width: 0, height: 0 });
+
+      if (activeTool === 'Lasso') {
+          setIsSelecting(true);
+          setStartPoint({ x, y });
+          setSelectionRect({ x, y, width: 0, height: 0 });
+      } else if (activeTool === 'Text') {
+          // De-select any currently editing text fields
+          setTextElements(prev => prev.map(el => ({ ...el, isEditing: false })));
+
+          // Add a new text element
+          const newTextElement: TextElement = {
+              id: Date.now(),
+              content: 'Your Text Here',
+              x: x,
+              y: y,
+              fontFamily: selectedFont,
+              color: foregroundColor,
+              fontSize: 24, // Example font size
+              isEditing: true,
+          };
+          setTextElements(prev => [...prev, newTextElement]);
+      }
     };
 
     const handleMouseMove = (e: ReactMouseEvent<HTMLDivElement>) => {
@@ -291,6 +321,21 @@ export default function ImageEditorPage() {
         setLoadingMessage(null);
       }
     };
+
+  const handleTextChange = (id: number, newContent: string) => {
+    setTextElements(prev => prev.map(el => el.id === id ? { ...el, content: newContent } : el));
+  };
+
+  const handleTextBlur = (id: number) => {
+    setTextElements(prev => prev.map(el => {
+      if (el.id === id) {
+        // If content is empty, remove the element. Otherwise, just stop editing.
+        return el.content.trim() === '' ? null : { ...el, isEditing: false };
+      }
+      return el;
+    }).filter((el): el is TextElement => el !== null));
+  };
+
 
   const renderRightPanel = () => {
     const isTextOrShape = activeTool === 'Text' || activeTool === 'Rectangle Tool';
@@ -395,7 +440,7 @@ export default function ImageEditorPage() {
                           {layer.visible ? <Eye className="h-4 w-4"/> : <EyeOff className="h-4 w-4 text-muted-foreground"/>}
                       </Button>
                       <div className="w-12 h-8 bg-muted rounded-sm border border-border relative overflow-hidden">
-                          {imageUrl && layer.type === 'image' && (
+                          {imageUrl && (layer.type === 'image' || layer.name === 'Background') && (
                             <Image
                               src={imageUrl}
                               alt={layer.name}
@@ -593,20 +638,72 @@ export default function ImageEditorPage() {
           <main className="flex-grow flex items-center justify-center bg-background/80 overflow-auto p-4">
              <div 
                 ref={canvasRef}
-                className="relative w-[800px] h-[600px] bg-muted/20 shadow-lg cursor-crosshair bg-white"
+                className={cn(
+                  "relative w-[800px] h-[600px] bg-muted/20 shadow-lg bg-white",
+                  activeTool === 'Text' ? 'cursor-text' : 'cursor-crosshair'
+                )}
                 onMouseDown={handleMouseDown}
                 onMouseMove={handleMouseMove}
                 onMouseUp={handleMouseUp}
                 onMouseLeave={handleMouseUp}
              >
-                {imageUrl && (
+                {imageUrl ? (
                   <Image
                     src={imageUrl}
                     alt="Editing Canvas"
                     fill
                     className="object-contain pointer-events-none"
                   />
+                ) : (
+                  <div className="w-full h-full bg-white"/>
                 )}
+                {/* Render Text Elements */}
+                 {textElements.map((el) => (
+                  el.isEditing ? (
+                      <textarea
+                          key={el.id}
+                          value={el.content}
+                          onChange={(e) => handleTextChange(el.id, e.target.value)}
+                          onBlur={() => handleTextBlur(el.id)}
+                          autoFocus
+                          style={{
+                              position: 'absolute',
+                              left: `${el.x}px`,
+                              top: `${el.y}px`,
+                              fontFamily: el.fontFamily,
+                              color: el.color,
+                              fontSize: `${el.fontSize}px`,
+                              background: 'transparent',
+                              border: '1px dashed #ccc',
+                              outline: 'none',
+                              resize: 'none',
+                              width: 'auto',
+                              height: 'auto',
+                              minWidth: '100px',
+                              lineHeight: 1.2,
+                              zIndex: 10,
+                          }}
+                      />
+                  ) : (
+                      <div
+                          key={el.id}
+                          style={{
+                              position: 'absolute',
+                              left: `${el.x}px`,
+                              top: `${el.y}px`,
+                              fontFamily: el.fontFamily,
+                              color: el.color,
+                              fontSize: `${el.fontSize}px`,
+                              cursor: 'move',
+                              whiteSpace: 'pre-wrap',
+                              zIndex: 10,
+                          }}
+                          onDoubleClick={() => setTextElements(prev => prev.map(textEl => textEl.id === el.id ? { ...textEl, isEditing: true } : textEl))}
+                      >
+                          {el.content}
+                      </div>
+                  )
+                ))}
                  {selectionRect && (
                     <div
                         className="absolute border-2 border-dashed border-primary pointer-events-none"
