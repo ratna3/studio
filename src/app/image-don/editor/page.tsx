@@ -48,7 +48,7 @@ import {
   File,
   Edit,
   Image as ImageIcon,
-  Select,
+  BoxSelect,
   View,
   CheckSquare
 } from 'lucide-react';
@@ -180,7 +180,7 @@ export default function ImageEditorPage() {
                 </MenubarContent>
               </MenubarMenu>
                <MenubarMenu>
-                <MenubarTrigger><Select className="mr-2"/>Select</MenubarTrigger>
+                <MenubarTrigger><BoxSelect className="mr-2"/>Select</MenubarTrigger>
                  <MenubarContent>
                   <MenubarItem>Select All <MenubarShortcut>Ctrl+A</MenubarShortcut></MenubarItem>
                   <MenubarItem>Deselect <MenubarShortcut>Ctrl+D</MenubarShortcut></MenubarItem>
