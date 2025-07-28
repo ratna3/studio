@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useState } from 'react';
@@ -14,6 +15,7 @@ import { bugDetectionAssistant } from '@/ai/flows/bug-detector';
 import { codeExplanationAssistant } from '@/ai/flows/code-explainer';
 import { Wand2, Bug, Search, Lightbulb, Loader2 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
+import { cn } from '@/lib/utils';
 
 type Assistant = 'generator' | 'completer' | 'detector' | 'explainer';
 
@@ -74,14 +76,18 @@ export const AIIDEPage = () => {
       case 'completer':
         return <pre className="bg-card p-4 rounded-md overflow-x-auto"><code className={`language-${language}`}>{output.completion}</code></pre>;
       case 'explainer':
-        return <div className="prose prose-invert">{output.explanation}</div>;
+        return <div className="prose prose-invert max-w-none">{output.explanation}</div>;
       case 'detector':
         if (output.bugs && output.bugs.length > 0) {
           return (
             <div>
               {output.bugs.map((bug: any, index: number) => (
                 <div key={index} className="mb-4 p-4 border rounded-md">
-                  <p><strong>Severity:</strong> <span className={`capitalize text-${bug.severity === 'high' ? 'red-400' : bug.severity === 'medium' ? 'yellow-400' : 'green-400'}`}>{bug.severity}</span></p>
+                  <p><strong>Severity:</strong> <span className={cn('capitalize', {
+                    'text-destructive': bug.severity === 'high',
+                    'text-accent': bug.severity === 'medium',
+                    'text-primary': bug.severity === 'low',
+                  })}>{bug.severity}</span></p>
                   <p><strong>Location:</strong> {bug.location}</p>
                   <p><strong>Description:</strong> {bug.description}</p>
                   <p><strong>Suggestion:</strong></p>
@@ -176,3 +182,5 @@ export const AIIDEPage = () => {
     </div>
   );
 };
+
+    
