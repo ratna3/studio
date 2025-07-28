@@ -17,7 +17,7 @@ export const HeroSection = () => {
         className="z-10 container mx-auto px-4"
       >
         <h1 className="font-headline text-5xl md:text-7xl lg:text-8xl font-bold uppercase tracking-wider text-primary neon-glow-primary">
-          <GlitchText text="Neon Forge" />
+          <GlitchText text="DON.AI" />
         </h1>
         <p className="mt-6 text-xl md:text-2xl text-muted-foreground max-w-3xl mx-auto text-balance">
           The Ultimate AI-Powered Creative Suite for Visionaries, Developers, and Digital Pioneers.

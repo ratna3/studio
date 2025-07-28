@@ -29,7 +29,7 @@ export const Header = () => {
     >
       <div className="container mx-auto px-4 h-20 flex justify-between items-center">
         <a href="#hero" className="font-headline text-2xl font-bold text-primary neon-glow-primary">
-          <GlitchText text="NEON FORGE" />
+          <GlitchText text="DON.AI" />
         </a>
         <nav className="hidden md:flex items-center gap-6">
           <a href="#features" className="text-sm hover:text-primary transition-colors duration-300">Features</a>
