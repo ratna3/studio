@@ -197,7 +197,7 @@ export default function ImageEditorPage() {
       setLoading(true);
       try {
         const result = await imageGeneration({
-          prompt: "Identify the main subject in this image and create a new image with the subject isolated on a transparent background.",
+          prompt: "Remove the background from this image, making it transparent. Preserve the original subject as accurately as possible.",
           photoDataUri: imageUrl
         });
 
