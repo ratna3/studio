@@ -119,8 +119,10 @@ const blendModes = [
 ];
 
 const initialFonts = [
-  "Arial", "Verdana", "Georgia", "Times New Roman", "Courier New", 
-  "Roboto", "Open Sans", "Lato", "Montserrat", "Oswald", "Raleway", 
+  "Arial", "Verdana", "Georgia", "Times New Roman", "Courier New",
+  "Lobster", "Pacifico", "Caveat", "Bangers", "Press Start 2P",
+  "Sacramento", "Special Elite", "Abril Fatface", "Kaushan Script", "Black Ops One",
+  "Roboto", "Open Sans", "Lato", "Montserrat", "Oswald", "Raleway",
   "Poppins", "Noto Sans", "Merriweather", "Playfair Display", "Inter", "Space Grotesk"
 ];
 
@@ -267,7 +269,7 @@ export default function ImageEditorPage() {
           document.fonts.add(fontFace);
           
           if (!availableFonts.includes(result.fontFamily)) {
-            setAvailableFonts(prev => [...prev, result.fontFamily]);
+            setAvailableFonts(prev => [...prev, result.fontFamily].sort());
           }
           setSelectedFont(result.fontFamily);
           toast({
@@ -301,10 +303,14 @@ export default function ImageEditorPage() {
                 <Label>Font Family</Label>
                  <Select value={selectedFont} onValueChange={setSelectedFont}>
                     <SelectTrigger>
-                      <SelectValue placeholder="Select a font" />
+                      <SelectValue placeholder="Select a font" style={{ fontFamily: selectedFont }}/>
                     </SelectTrigger>
                     <SelectContent>
-                      {availableFonts.map(font => <SelectItem key={font} value={font}>{font}</SelectItem>)}
+                      {availableFonts.sort().map(font => (
+                        <SelectItem key={font} value={font} style={{ fontFamily: font }}>
+                          {font}
+                        </SelectItem>
+                      ))}
                     </SelectContent>
                   </Select>
               </div>
