@@ -101,7 +101,9 @@ export default function ImageEditorPage() {
     const [layers, setLayers] = useState(initialLayers);
     const [activeLayer, setActiveLayer] = useState(4);
     const [isHeaderHidden, setIsHeaderHidden] = useState(false);
+    const [imageUrl, setImageUrl] = useState<string | null>("https://placehold.co/800x600.png");
     const headerTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+    const fileInputRef = useRef<HTMLInputElement>(null);
 
     useEffect(() => {
       const handleMouseMove = (event: MouseEvent) => {
@@ -143,9 +145,41 @@ export default function ImageEditorPage() {
           layer.id === id ? { ...layer, opacity: newOpacity[0] } : layer
       ));
     }
+    
+    const handleFileOpen = () => {
+      fileInputRef.current?.click();
+    };
+
+    const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+      const file = event.target.files?.[0];
+      if (file) {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          setImageUrl(e.target?.result as string);
+        };
+        reader.readAsDataURL(file);
+      }
+    };
+
+    const handleExport = () => {
+      if (!imageUrl) return;
+      const link = document.createElement('a');
+      link.href = imageUrl;
+      link.download = 'edited-image.png';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    };
 
   return (
     <div className="flex flex-col h-screen bg-background text-foreground">
+      <input
+        type="file"
+        ref={fileInputRef}
+        onChange={handleFileChange}
+        className="hidden"
+        accept="image/*"
+      />
       <Header />
       <div className="flex-grow flex flex-col pt-16">
         {/* Menu Bar */}
@@ -154,18 +188,18 @@ export default function ImageEditorPage() {
               <MenubarMenu>
                 <MenubarTrigger><File className="mr-2"/>File</MenubarTrigger>
                 <MenubarContent>
-                  <MenubarItem>New <MenubarShortcut>Ctrl+N</MenubarShortcut></MenubarItem>
-                  <MenubarItem>Open <MenubarShortcut>Ctrl+O</MenubarShortcut></MenubarItem>
+                  <MenubarItem disabled>New <MenubarShortcut>Ctrl+N</MenubarShortcut></MenubarItem>
+                  <MenubarItem onClick={handleFileOpen}>Open <MenubarShortcut>Ctrl+O</MenubarShortcut></MenubarItem>
                   <MenubarSeparator />
-                  <MenubarItem>Save <MenubarShortcut>Ctrl+S</MenubarShortcut></MenubarItem>
-                  <MenubarItem>Save As... <MenubarShortcut>Ctrl+Shift+S</MenubarShortcut></MenubarItem>
+                  <MenubarItem disabled>Save <MenubarShortcut>Ctrl+S</MenubarShortcut></MenubarItem>
+                  <MenubarItem disabled>Save As... <MenubarShortcut>Ctrl+Shift+S</MenubarShortcut></MenubarItem>
                   <MenubarSeparator />
                   <MenubarSub>
                     <MenubarSubTrigger>Export</MenubarSubTrigger>
                     <MenubarSubContent>
-                      <MenubarItem>Export as PNG</MenubarItem>
-                      <MenubarItem>Export as JPG</MenubarItem>
-                      <MenubarItem>Export as SVG</MenubarItem>
+                      <MenubarItem onClick={handleExport}>Export as PNG</MenubarItem>
+                      <MenubarItem disabled>Export as JPG</MenubarItem>
+                      <MenubarItem disabled>Export as SVG</MenubarItem>
                     </MenubarSubContent>
                   </MenubarSub>
                 </MenubarContent>
@@ -313,13 +347,15 @@ export default function ImageEditorPage() {
           {/* Main Content */}
           <main className="flex-grow flex items-center justify-center bg-background/80 overflow-auto p-4">
              <div className="relative w-[800px] h-[600px] bg-muted/20 shadow-lg">
-                <Image
-                  src="https://placehold.co/800x600.png"
-                  alt="Editing Canvas"
-                  layout="fill"
-                  data-ai-hint="abstract art"
-                  className="object-contain pointer-events-none"
-                />
+                {imageUrl && (
+                  <Image
+                    src={imageUrl}
+                    alt="Editing Canvas"
+                    layout="fill"
+                    data-ai-hint="abstract art"
+                    className="object-contain pointer-events-none"
+                  />
+                )}
             </div>
           </main>
 
