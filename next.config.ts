@@ -27,6 +27,17 @@ const nextConfig: NextConfig = {
     // In a production environment, you should be more specific.
     allowedDevOrigins: ['**'],
   },
+  webpack: (config, { isServer }) => {
+    // This is to support the 'wav' package which has some node-specific dependencies.
+    if (!isServer) {
+        config.resolve.fallback = {
+            ...config.resolve.fallback,
+            fs: false,
+            'node-fetch': false,
+        };
+    }
+    return config;
+  },
 };
 
 export default nextConfig;
