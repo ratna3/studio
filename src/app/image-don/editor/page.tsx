@@ -43,7 +43,7 @@ import {
   PaintBucket,
   Blend,
   Brush,
-  Spatula,
+  Spline,
   AppWindow,
   File,
   Edit,
@@ -70,7 +70,7 @@ const paintingTools = [
     { icon: Eraser, name: 'Eraser', shortcut: 'E' },
     { icon: PaintBucket, name: 'Paint Bucket', shortcut: 'G' },
     { icon: Pipette, name: 'Color Picker', shortcut: 'I' },
-    { icon: Spatula, name: 'Smudge Tool', shortcut: '' },
+    { icon: Spline, name: 'Smudge Tool', shortcut: '' },
 ];
 
 const textAndShapeTools = [
@@ -342,3 +342,5 @@ export default function ImageEditorPage() {
     </div>
   );
 }
+
+    
