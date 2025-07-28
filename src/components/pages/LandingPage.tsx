@@ -2,11 +2,11 @@ import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
 import { HeroSection } from "@/components/sections/HeroSection";
 import { FeatureSection, type Feature } from "@/components/sections/FeatureSection";
-import { Canvas, Code, Image as ImageIcon, Mic, Video } from "lucide-react";
+import { Palette, Code, Image as ImageIcon, Mic, Video } from "lucide-react";
 
 const features: Feature[] = [
   {
-    icon: <Canvas size={32} className="text-primary" />,
+    icon: <Palette size={32} className="text-primary" />,
     title: "Canvas Editor",
     description: "Unleash your creativity with an interactive canvas. Manipulate objects, utilize powerful drawing tools, manage layers, and export your masterpieces. Built on the flexible and powerful Fabric.js.",
     imageUrl: "https://placehold.co/800x600.png",
