@@ -120,7 +120,7 @@ interface Layer {
 const initialLayers: Layer[] = [
     { id: 1, name: 'Background', visible: true, locked: true, opacity: 100, blendMode: 'Normal', type: 'image' },
     { id: 2, name: 'Adjustment Layer 1', visible: true, locked: false, opacity: 75, blendMode: 'Overlay', type: 'adjustment' },
-    { id: 3, name: 'Text Layer', visible: false, locked: false, opacity: 100, blendMode: 'Normal', type: 'text' },
+    { id: 3, name: 'Text Layer', visible: true, locked: false, opacity: 100, blendMode: 'Normal', type: 'text' },
     { id: 4, name: 'Main Subject', visible: true, locked: false, opacity: 100, blendMode: 'Normal', type: 'image' },
 ];
 
@@ -145,6 +145,7 @@ interface TextElement {
   color: string;
   fontSize: number;
   isEditing: boolean;
+  layerId: number;
 }
 
 interface EditorState {
@@ -177,31 +178,6 @@ export default function ImageEditorPage() {
     // State for Undo/Redo
     const [history, setHistory] = useState<EditorState[]>([]);
     const [historyIndex, setHistoryIndex] = useState(-1);
-
-    // Helper to get current state for history
-    const getCurrentState = useCallback(() => {
-      const state: EditorState = {
-        imageUrl: null,
-        textElements: [],
-        layers: [],
-      };
-      // Since we need to get the latest state inside callbacks, we can't rely on state variables directly.
-      // We use refs or a function to get the current value from the state setters.
-      setImageUrl(url => { state.imageUrl = url; return url; });
-      setTextElements(elements => { state.textElements = elements; return elements; });
-      setLayers(layers => { state.layers = layers; return layers; });
-      return state;
-    }, []);
-
-    const setImageUrl = (updater: React.SetStateAction<string | null>) => {
-      _setImageUrl(updater);
-    };
-    const setTextElements = (updater: React.SetStateAction<TextElement[]>) => {
-      _setTextElements(updater);
-    };
-    const setLayers = (updater: React.SetStateAction<Layer[]>) => {
-      _setLayers(updater);
-    };
 
     const [_imageUrl, _setImageUrl] = useState<string | null>(null);
     const [_textElements, _setTextElements] = useState<TextElement[]>([]);
@@ -252,6 +228,7 @@ export default function ImageEditorPage() {
     
     useEffect(() => {
       recordHistory();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
      useEffect(() => {
@@ -277,14 +254,14 @@ export default function ImageEditorPage() {
 
 
     const toggleLayerVisibility = (id: number) => {
-        setLayers(layers.map(layer => 
+        _setLayers(layers.map(layer => 
             layer.id === id ? { ...layer, visible: !layer.visible } : layer
         ));
         recordHistory();
     };
 
     const handleOpacityChange = (id: number, newOpacity: number[]) => {
-      setLayers(layers.map(layer => 
+      _setLayers(layers.map(layer => 
           layer.id === id ? { ...layer, opacity: newOpacity[0] } : layer
       ));
       // Debounce or record on value commit
@@ -383,6 +360,11 @@ export default function ImageEditorPage() {
           }
           setPolygonPoints(prev => [...prev, newPoint]);
       } else if (activeTool === 'Text') {
+          const textLayer = layers.find(l => l.id === activeLayer && l.type === 'text');
+          if (!textLayer || !textLayer.visible) {
+             toast({ variant: 'destructive', title: 'Text Layer Not Active', description: 'Please select a visible text layer to add text.' });
+             return;
+          }
           // De-select any currently editing text fields
           _setTextElements(prev => prev.map(el => ({ ...el, isEditing: false })));
 
@@ -396,6 +378,7 @@ export default function ImageEditorPage() {
               color: foregroundColor,
               fontSize: 24, // Example font size
               isEditing: true,
+              layerId: activeLayer
           };
           _setTextElements(prev => [...prev, newTextElement]);
           // No history record here, recorded on blur
@@ -646,7 +629,7 @@ export default function ImageEditorPage() {
                       <Button variant="ghost" size="icon" className="h-6 w-6" onClick={(e) => {e.stopPropagation(); toggleLayerVisibility(layer.id);}}>
                           {layer.visible ? <Eye className="h-4 w-4"/> : <EyeOff className="h-4 w-4 text-muted-foreground"/>}
                       </Button>
-                      <div className="w-12 h-8 bg-muted rounded-sm border border-border relative overflow-hidden">
+                      <div className="w-12 h-8 bg-muted rounded-sm border border-border relative overflow-hidden flex items-center justify-center">
                           {imageUrl && (layer.type === 'image' || layer.name === 'Background') && (
                             <Image
                               src={imageUrl}
@@ -655,6 +638,8 @@ export default function ImageEditorPage() {
                               style={{objectFit: "cover"}}
                             />
                           )}
+                          {layer.type === 'text' && <Type className="w-6 h-6 text-muted-foreground"/>}
+                          {layer.type === 'adjustment' && <SlidersHorizontal className="w-6 h-6 text-muted-foreground"/>}
                       </div>
                       <span className="flex-grow text-sm truncate">{layer.name}</span>
                   </div>
@@ -854,22 +839,24 @@ export default function ImageEditorPage() {
                 onMouseUp={handleMouseUpWithHistory}
                 onMouseLeave={handleMouseUp}
              >
-                {imageUrl ? (
+                {imageUrl && (
                   <Image
                     src={imageUrl}
                     alt="Editing Canvas"
                     fill
                     className="object-contain pointer-events-none"
                   />
-                ) : (
-                  <div className="w-full h-full bg-white"/>
                 )}
+                {!imageUrl && <div className="w-full h-full bg-white"/>}
 
                 {renderCanvasOverlays()}
 
                 {/* Render Text Elements */}
-                 {textElements.map((el) => (
-                  el.isEditing ? (
+                 {textElements.map((el) => {
+                  const layer = layers.find(l => l.id === el.layerId);
+                  if (!layer || !layer.visible) return null;
+
+                  return el.isEditing ? (
                       <textarea
                           key={el.id}
                           value={el.content}
@@ -908,12 +895,12 @@ export default function ImageEditorPage() {
                               whiteSpace: 'pre-wrap',
                               zIndex: 10,
                           }}
-                          onDoubleClick={() => setTextElements(prev => prev.map(textEl => textEl.id === el.id ? { ...textEl, isEditing: true } : textEl))}
+                          onDoubleClick={() => _setTextElements(prev => prev.map(textEl => textEl.id === el.id ? { ...textEl, isEditing: true } : textEl))}
                       >
                           {el.content}
                       </div>
                   )
-                ))}
+                 })}
                  {loading && (
                   <div className="absolute inset-0 flex flex-col items-center justify-center bg-background/70 z-20">
                     <SnakeLoader className="w-12 h-12" />
