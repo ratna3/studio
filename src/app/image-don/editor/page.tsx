@@ -1,4 +1,3 @@
-
 // src/app/image-don/editor/page.tsx
 'use client'
 
@@ -116,7 +115,7 @@ export default function ImageEditorPage() {
   return (
     <div className="flex flex-col h-screen bg-background text-foreground">
       <Header />
-      <div className="flex-grow flex flex-col pt-20">
+      <div className="flex-grow flex flex-col pt-16">
         {/* Menu Bar */}
         <div className="bg-card/80 border-b border-border px-4">
            <Menubar className="border-none bg-transparent p-0">
@@ -342,5 +341,3 @@ export default function ImageEditorPage() {
     </div>
   );
 }
-
-    
