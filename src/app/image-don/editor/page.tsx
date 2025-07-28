@@ -1,7 +1,7 @@
 // src/app/image-don/editor/page.tsx
 'use client'
 
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Header } from '@/components/layout/Header';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -55,6 +55,7 @@ import { cn } from '@/lib/utils';
 import Image from 'next/image';
 import { Slider } from '@/components/ui/slider';
 import { Label } from '@/components/ui/label';
+import { motion } from 'framer-motion';
 
 const selectionTools = [
   { icon: Move, name: 'Move', shortcut: 'V' },
@@ -99,6 +100,37 @@ export default function ImageEditorPage() {
     const [activeTool, setActiveTool] = useState('Move');
     const [layers, setLayers] = useState(initialLayers);
     const [activeLayer, setActiveLayer] = useState(4);
+    const [isHeaderHidden, setIsHeaderHidden] = useState(false);
+    const headerTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+
+    useEffect(() => {
+      const handleMouseMove = (event: MouseEvent) => {
+        if (event.clientY < 80) {
+          setIsHeaderHidden(false);
+        }
+        
+        if (headerTimeoutRef.current) {
+          clearTimeout(headerTimeoutRef.current);
+        }
+        
+        headerTimeoutRef.current = setTimeout(() => {
+          setIsHeaderHidden(true);
+        }, 4000);
+      };
+
+      headerTimeoutRef.current = setTimeout(() => {
+        setIsHeaderHidden(true);
+      }, 4000);
+
+      window.addEventListener('mousemove', handleMouseMove);
+
+      return () => {
+        if (headerTimeoutRef.current) {
+          clearTimeout(headerTimeoutRef.current);
+        }
+        window.removeEventListener('mousemove', handleMouseMove);
+      };
+    }, []);
     
     const toggleLayerVisibility = (id: number) => {
         setLayers(layers.map(layer => 
@@ -238,7 +270,19 @@ export default function ImageEditorPage() {
             </Menubar>
         </div>
 
-        <div className="flex-grow flex overflow-hidden pt-10">
+        <div className="flex-grow flex overflow-hidden pt-10 relative">
+          {/* Animated Text */}
+            <motion.div
+              initial={{ opacity: 0, y: -20, scale: 0.95 }}
+              animate={{ opacity: isHeaderHidden ? 1 : 0, y: isHeaderHidden ? 0 : -20, scale: isHeaderHidden ? 1 : 0.95 }}
+              transition={{ duration: 0.5, ease: 'easeOut' }}
+              className="absolute top-4 left-1/2 -translate-x-1/2 z-50 text-center pointer-events-none"
+            >
+              <p className="text-sm text-muted-foreground font-medium neon-glow-accent">
+                Namaste! I hope you like my project - rk
+              </p>
+            </motion.div>
+
           {/* Toolbar */}
           <div className="w-16 bg-card/50 flex flex-col items-center p-2 border-r border-border space-y-1">
             {selectionTools.map((tool) => (
