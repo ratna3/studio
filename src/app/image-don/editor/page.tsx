@@ -78,6 +78,7 @@ import { useToast } from '@/hooks/use-toast';
 import { SnakeLoader } from '@/components/common/SnakeLoader';
 import { resizeImage } from '@/ai/flows/resize-image';
 import { AuthGuard } from '@/components/layout/AuthGuard';
+import { useAuth } from '@/hooks/useAuth';
 
 const selectionTools = [
   { icon: Move, name: 'Move', shortcut: 'V' },
@@ -198,6 +199,7 @@ function ImageEditorContent() {
     const [loading, setLoading] = useState(false);
     const [loadingMessage, setLoadingMessage] = useState<string | null>(null);
     const { toast } = useToast();
+    const { uid } = useAuth();
     const fileInputRef = useRef<HTMLInputElement>(null);
     const canvasRef = useRef<HTMLDivElement>(null);
     const [fontSearchQuery, setFontSearchQuery] = useState("");
@@ -476,6 +478,10 @@ function ImageEditorContent() {
             toast({ variant: 'destructive', title: 'No Image', description: 'Please load an image first.' });
             return;
         }
+        if (!uid) {
+            toast({ variant: 'destructive', title: 'Not Authenticated', description: 'Please log in to use AI features.' });
+            return;
+        }
         setLoading(true);
         setLoadingMessage("AI is processing your selection...");
     
@@ -483,6 +489,7 @@ function ImageEditorContent() {
             const result = await imageGeneration({
                 prompt,
                 photoDataUri: imageUrl,
+                userId: uid,
             });
     
             if (result.media) {
@@ -506,9 +513,9 @@ function ImageEditorContent() {
                     description: 'The selected subject has been added as a new layer.',
                 });
             }
-        } catch (error) {
+        } catch (error: any) {
             console.error("AI Smart Selection Error:", error);
-            toast({ variant: "destructive", title: "AI Selection Failed" });
+            toast({ variant: "destructive", title: "AI Selection Failed", description: error.message });
         } finally {
             setLoading(false);
             setLoadingMessage(null);
@@ -900,16 +907,23 @@ function ImageEditorContent() {
 
     const handleStickerSearch = async () => {
         if (!stickerSearchQuery) return;
+        if (!uid) {
+            toast({ variant: 'destructive', title: 'Not Authenticated', description: 'Please log in to use AI features.' });
+            return;
+        }
         setIsStickerLoading(true);
         setStickerResults([]);
         try {
-            const result = await imageGeneration({ prompt: `A high-quality, professional, anime style sticker of a ${stickerSearchQuery} with a transparent background` });
+            const result = await imageGeneration({ 
+                prompt: `A high-quality, professional, anime style sticker of a ${stickerSearchQuery} with a transparent background`,
+                userId: uid 
+            });
             if (result.media) {
                 setStickerResults([result.media]); // For now, just show one result
             }
-        } catch (error) {
+        } catch (error: any) {
             console.error("Error generating sticker:", error);
-            toast({ variant: 'destructive', title: 'Sticker Generation Failed', description: 'Could not generate a sticker.' });
+            toast({ variant: 'destructive', title: 'Sticker Generation Failed', description: error.message });
         } finally {
             setIsStickerLoading(false);
         }
@@ -1050,6 +1064,10 @@ function ImageEditorContent() {
   };
 
   const handleAiGeneration = async (mode: 'generate' | 'modify' | 'variation') => {
+    if (!uid) {
+        toast({ variant: 'destructive', title: 'Not Authenticated', description: 'Please log in to use AI features.' });
+        return;
+    }
     setLoading(true);
     setLoadingMessage("DON.ai is thinking...");
     
@@ -1074,7 +1092,7 @@ function ImageEditorContent() {
     }
 
     try {
-        const result = await imageGeneration({ prompt: genPrompt, photoDataUri });
+        const result = await imageGeneration({ prompt: genPrompt, photoDataUri, userId: uid });
         if(result.media) {
             if(mode === 'generate') {
                 const img = document.createElement('img');
@@ -1090,9 +1108,9 @@ function ImageEditorContent() {
             }
             toast({ title: 'AI Generation Complete!' });
         }
-    } catch (error) {
+    } catch (error: any) {
         console.error("Error with AI generation:", error);
-        toast({ variant: 'destructive', title: 'AI Generation Failed' });
+        toast({ variant: 'destructive', title: 'AI Generation Failed', description: error.message });
     } finally {
         setLoading(false);
         setLoadingMessage(null);

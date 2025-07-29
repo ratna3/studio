@@ -1,3 +1,4 @@
+
 // src/ai/flows/code-generator.ts
 'use server';
 
@@ -11,6 +12,7 @@
 
 import {ai} from '@/ai/genkit';
 import {z} from 'genkit';
+import { checkAndIncrementUsage } from '@/lib/firebase';
 
 const CodeGenerationInputSchema = z.object({
   description: z
@@ -19,6 +21,7 @@ const CodeGenerationInputSchema = z.object({
       'A natural language description of the code snippet to generate.'
     ),
   language: z.string().describe('The programming language for the code snippet.'),
+  userId: z.string().optional().describe('The ID of the user making the request.'),
 });
 export type CodeGenerationInput = z.infer<typeof CodeGenerationInputSchema>;
 
@@ -54,7 +57,15 @@ const codeGenerationFlow = ai.defineFlow(
     inputSchema: CodeGenerationInputSchema,
     outputSchema: CodeGenerationOutputSchema,
   },
-  async input => {
+  async ({ userId, ...input }) => {
+    if (!userId) {
+      throw new Error('User ID is required.');
+    }
+    const usageCheck = await checkAndIncrementUsage(userId, 'aiIde');
+    if (!usageCheck.success) {
+      throw new Error(usageCheck.message);
+    }
+    
     const {output} = await prompt(input);
     return output!;
   }

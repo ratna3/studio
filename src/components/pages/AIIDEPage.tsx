@@ -15,6 +15,7 @@ import { cn } from '@/lib/utils';
 import { SnakeLoader } from '../common/SnakeLoader';
 import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
+import { useAuth } from '@/hooks/useAuth';
 
 type AssistantAction = 'generate' | 'explain' | 'detect';
 
@@ -35,8 +36,13 @@ export const AIIDEPage = () => {
   const [loading, setLoading] = useState(false);
   const [activeAction, setActiveAction] = useState<AssistantAction | null>(null);
   const { toast } = useToast();
+  const { uid } = useAuth();
 
   const handleRunAction = async (action: AssistantAction) => {
+    if (!uid) {
+      toast({ variant: 'destructive', title: 'Not Authenticated', description: 'Please log in to use the AI IDE.' });
+      return;
+    }
     setLoading(true);
     setActiveAction(action);
     setOutput(null);
@@ -51,7 +57,7 @@ export const AIIDEPage = () => {
             setActiveAction(null);
             return;
           }
-          result = await codeGenerationAssistant({ description: prompt, language });
+          result = await codeGenerationAssistant({ description: prompt, language, userId: uid });
           if(result.code) setCode(result.code);
           toast({ title: "Code Generated!", description: "The AI has generated your code."});
           break;
@@ -62,7 +68,7 @@ export const AIIDEPage = () => {
              setActiveAction(null);
              return;
           }
-          result = await bugDetectionAssistant({ code, language });
+          result = await bugDetectionAssistant({ code, language, userId: uid });
           setOutput(result);
           break;
         case 'explain':
@@ -72,16 +78,16 @@ export const AIIDEPage = () => {
              setActiveAction(null);
              return;
            }
-          result = await codeExplanationAssistant({ code, language });
+          result = await codeExplanationAssistant({ code, language, userId: uid });
           setOutput(result);
           break;
       }
-    } catch (error) {
+    } catch (error: any) {
       console.error(`Error executing AI assistant (${action}):`, error);
       toast({
         variant: 'destructive',
         title: 'An error occurred',
-        description: 'Failed to get a response from the AI assistant.',
+        description: error.message || 'Failed to get a response from the AI assistant.',
       });
     } finally {
       setLoading(false);

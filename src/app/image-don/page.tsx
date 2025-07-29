@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { SnakeLoader } from '@/components/common/SnakeLoader';
 import { AuthGuard } from '@/components/layout/AuthGuard';
+import { useAuth } from '@/hooks/useAuth';
 
 
 function ImageDonContent() {
@@ -28,6 +29,7 @@ function ImageDonContent() {
   const [loading, setLoading] = useState<boolean>(false);
   const [loadingAction, setLoadingAction] = useState<string | null>(null);
   const { toast } = useToast();
+  const { uid } = useAuth();
 
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -41,84 +43,56 @@ function ImageDonContent() {
     }
   };
 
-  const handleRemoveBackground = async () => {
+  const handleAiAction = async (prompt: string, actionName: string) => {
     if (!imageUrl) {
-      toast({
-        variant: 'destructive',
-        title: 'No image selected',
-        description: 'Please upload an image to edit.',
-      });
+      toast({ variant: 'destructive', title: 'No image selected', description: 'Please upload an image to edit.' });
       return;
     }
+    if (!uid) {
+      toast({ variant: 'destructive', title: 'Not Authenticated', description: 'Please log in to use AI features.' });
+      return;
+    }
+
     setLoading(true);
-    setLoadingAction('background');
+    setLoadingAction(actionName);
 
     try {
       const result = await imageGeneration({
-        prompt: 'Remove the background from this image, making it transparent. Preserve the original subject.',
-        photoDataUri: imageUrl
+        prompt: prompt,
+        photoDataUri: imageUrl,
+        userId: uid,
       });
       if(result.media) {
         setImageUrl(result.media);
         toast({
-          title: 'Background Removed!',
-          description: 'The AI has removed the background from your image.',
+          title: 'Action Complete!',
+          description: `The AI has processed your image.`,
         });
       }
-    } catch (error) {
-      console.error('Error removing background:', error);
+    } catch (error: any) {
+      console.error(`Error during ${actionName}:`, error);
       toast({
         variant: 'destructive',
         title: 'An error occurred',
-        description: 'Failed to remove the background.',
+        description: error.message || `Failed to perform ${actionName}.`,
       });
     } finally {
       setLoading(false);
       setLoadingAction(null);
     }
+  }
+
+  const handleRemoveBackground = () => {
+    handleAiAction('Remove the background from this image, making it transparent. Preserve the original subject.', 'background');
   };
   
-  const handleEnhance = async (preset: 'little' | 'medium' | 'strong') => {
-    if (!imageUrl) {
-      toast({
-        variant: 'destructive',
-        title: 'No image selected',
-        description: 'Please upload an image to enhance.',
-      });
-      return;
-    }
-    setLoading(true);
-    setLoadingAction(preset);
-
+  const handleEnhance = (preset: 'little' | 'medium' | 'strong') => {
     const prompts = {
       little: "Perform a light and subtle enhancement on this image. Adjust brightness and contrast slightly, and apply a gentle sharpening.",
       medium: "Perform a medium enhancement on this image. Balance the colors, improve the dynamic range, and apply a moderate level of sharpening.",
       strong: "Perform a strong and dramatic enhancement on this image. Maximize color vibrancy, significantly boost contrast and sharpness, and apply HDR-like effects."
     }
-
-    try {
-      const result = await imageGeneration({
-        prompt: prompts[preset],
-        photoDataUri: imageUrl
-      });
-      if(result.media) {
-        setImageUrl(result.media);
-        toast({
-          title: 'Image Enhanced!',
-          description: `Applied ${preset} correction.`,
-        });
-      }
-    } catch (error) {
-      console.error('Error enhancing image:', error);
-      toast({
-        variant: 'destructive',
-        title: 'An error occurred',
-        description: 'Failed to enhance the image.',
-      });
-    } finally {
-      setLoading(false);
-      setLoadingAction(null);
-    }
+    handleAiAction(prompts[preset], preset);
   }
 
   return (
@@ -213,7 +187,7 @@ function ImageDonContent() {
               </div>
             </div>
             <p className="text-xs text-center mt-8 text-muted-foreground">
-              Quickly edit with AI or take it to our full-featured, layer-based image editor.
+              Quickly edit with AI or take it to our full-featured, layer-based image editor. (5 free AI actions per day)
             </p>
           </CardContent>
         </Card>

@@ -1,3 +1,4 @@
+
 'use server';
 
 /**
@@ -10,12 +11,14 @@
 
 import {ai} from '@/ai/genkit';
 import {z} from 'genkit';
+import { checkAndIncrementUsage } from '@/lib/firebase';
 
 const ImageGenerationInputSchema = z.object({
   prompt: z.string().describe('The prompt for the image to generate.'),
   photoDataUri: z.string().optional().describe(
     "An optional photo of something, as a data URI that must include a MIME type and use Base64 encoding. Expected format: 'data:<mimetype>;base64,<encoded_data>'. When provided, the prompt will be used to edit this photo."
   ),
+  userId: z.string().optional().describe('The ID of the user making the request.'),
 });
 export type ImageGenerationInput = z.infer<typeof ImageGenerationInputSchema>;
 
@@ -34,7 +37,16 @@ const imageGenerationFlow = ai.defineFlow(
     inputSchema: ImageGenerationInputSchema,
     outputSchema: ImageGenerationOutputSchema,
   },
-  async ({prompt, photoDataUri}) => {
+  async ({prompt, photoDataUri, userId}) => {
+    if (!userId) {
+      throw new Error('User ID is required.');
+    }
+
+    const usageCheck = await checkAndIncrementUsage(userId, 'imageDon');
+    if (!usageCheck.success) {
+      throw new Error(usageCheck.message);
+    }
+
     const generationPrompt = photoDataUri
       ? [{media: {url: photoDataUri}}, {text: prompt}]
       : prompt;

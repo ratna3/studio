@@ -1,3 +1,4 @@
+
 'use server';
 
 /**
@@ -10,10 +11,12 @@
 
 import {ai} from '@/ai/genkit';
 import {z} from 'genkit';
+import { checkAndIncrementUsage } from '@/lib/firebase';
 
 const BugDetectionAssistantInputSchema = z.object({
   code: z.string().describe('The code to analyze for bugs and vulnerabilities.'),
   language: z.string().describe('The programming language of the code.'),
+  userId: z.string().optional().describe('The ID of the user making the request.'),
 });
 export type BugDetectionAssistantInput = z.infer<typeof BugDetectionAssistantInputSchema>;
 
@@ -60,7 +63,14 @@ const bugDetectionAssistantFlow = ai.defineFlow(
     inputSchema: BugDetectionAssistantInputSchema,
     outputSchema: BugDetectionAssistantOutputSchema,
   },
-  async input => {
+  async ({ userId, ...input }) => {
+    if (!userId) {
+      throw new Error('User ID is required.');
+    }
+    const usageCheck = await checkAndIncrementUsage(userId, 'aiIde');
+    if (!usageCheck.success) {
+      throw new Error(usageCheck.message);
+    }
     const {output} = await prompt(input);
     return output!;
   }

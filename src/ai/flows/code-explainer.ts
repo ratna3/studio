@@ -1,3 +1,4 @@
+
 // src/ai/flows/code-explainer.ts
 'use server';
 
@@ -11,6 +12,7 @@
 
 import {ai} from '@/ai/genkit';
 import {z} from 'genkit';
+import { checkAndIncrementUsage } from '@/lib/firebase';
 
 const CodeExplanationInputSchema = z.object({
   code: z
@@ -19,6 +21,7 @@ const CodeExplanationInputSchema = z.object({
   language: z
     .string()
     .describe('The programming language of the code snippet.'),
+  userId: z.string().optional().describe('The ID of the user making the request.'),
 });
 export type CodeExplanationInput = z.infer<typeof CodeExplanationInputSchema>;
 
@@ -51,7 +54,14 @@ const codeExplanationFlow = ai.defineFlow(
     inputSchema: CodeExplanationInputSchema,
     outputSchema: CodeExplanationOutputSchema,
   },
-  async input => {
+  async ({ userId, ...input }) => {
+    if (!userId) {
+      throw new Error('User ID is required.');
+    }
+    const usageCheck = await checkAndIncrementUsage(userId, 'aiIde');
+    if (!usageCheck.success) {
+      throw new Error(usageCheck.message);
+    }
     const {output} = await prompt(input);
     return output!;
   }
