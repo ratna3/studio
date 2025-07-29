@@ -46,7 +46,6 @@ import {
   Copy,
   SlidersHorizontal,
   Hand,
-  Lasso,
   Wand2,
   PaintBucket,
   Blend,
@@ -1069,4 +1068,5 @@ export default function ImageEditorPage() {
     </div>
   );
 }
+
 
