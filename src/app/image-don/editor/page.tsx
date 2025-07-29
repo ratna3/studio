@@ -176,7 +176,7 @@ interface EditorState {
 }
 
 type Point = { x: number; y: number };
-type ActivePanel = 'layers' | 'text' | 'brightness-contrast' | 'hue-saturation' | 'resize';
+type ActivePanel = 'layers' | 'text' | 'brightness-contrast' | 'hue-saturation' | 'resize' | 'brush';
 
 const socialMediaPresets = {
   'original': { width: 0, height: 0, name: 'Original Image Size' }, // Placeholder, will be replaced
@@ -316,7 +316,9 @@ export default function ImageEditorPage() {
     }, [handleUndo, handleRedo, polygonPoints, selectionRect]);
 
     useEffect(() => {
-        if (['Text', 'Rectangle Tool'].includes(activeTool)) {
+        if (['Brush', 'Pencil', 'Eraser'].includes(activeTool)) {
+            setActivePanel('brush');
+        } else if (['Text', 'Rectangle Tool'].includes(activeTool)) {
             setActivePanel('text');
         } else if (activePanel !== 'resize' && activePanel !== 'brightness-contrast' && activePanel !== 'hue-saturation') {
             setActivePanel('layers');
@@ -797,6 +799,29 @@ export default function ImageEditorPage() {
 
   const renderRightPanel = () => {
     switch(activePanel) {
+      case 'brush':
+        return (
+          <Card className="flex-grow rounded-none border-0 shadow-none">
+            <CardHeader className="p-4 flex flex-row items-center justify-between">
+              <CardTitle className="text-lg flex items-center gap-2">
+                <Brush /> Brush Options
+              </CardTitle>
+            </CardHeader>
+            <Separator />
+            <CardContent className="p-4 space-y-4">
+              <div className="space-y-2">
+                <Label>Brush Size ({brushSize}px)</Label>
+                <Slider value={[brushSize]} onValueChange={(v) => setBrushSize(v[0])} min={1} max={100} step={1} />
+              </div>
+               <div>
+                  <Label>Color</Label>
+                  <div className="w-full h-10 rounded-md border border-input" style={{ backgroundColor: brushColor }} onClick={() => colorInputRef.current?.click()} />
+                  <input ref={colorInputRef} type="color" value={brushColor} onChange={(e) => setBrushColor(e.target.value)} className="absolute invisible" />
+              </div>
+            </CardContent>
+          </Card>
+        );
+
       case 'text':
         return (
           <Card className="flex-grow rounded-none border-0 shadow-none">
