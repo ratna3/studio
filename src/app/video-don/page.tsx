@@ -99,33 +99,29 @@ export default function VideoDonPage() {
     if (!files) return;
 
     Array.from(files).forEach(file => {
-      const reader = new FileReader();
-      reader.onload = () => {
-        const url = URL.createObjectURL(file);
-        let type: AssetType = 'video';
-        if (file.type.startsWith('audio/')) type = 'audio';
-        if (file.type.startsWith('image/')) type = 'image';
+      const url = URL.createObjectURL(file);
+      let type: AssetType = 'video';
+      if (file.type.startsWith('audio/')) type = 'audio';
+      if (file.type.startsWith('image/')) type = 'image';
 
-        const newAsset: Asset = {
-          id: `asset-${Date.now()}-${Math.random()}`,
-          name: file.name,
-          type,
-          url,
-        };
-
-        if (type === 'video' || type === 'audio') {
-          const mediaElement = document.createElement(type) as HTMLVideoElement | HTMLAudioElement;
-          mediaElement.src = url;
-          mediaElement.onloadedmetadata = () => {
-            newAsset.duration = mediaElement.duration;
-            setAssets(prev => [...prev, newAsset]);
-          };
-        } else {
-            newAsset.duration = 5; // Default 5s duration for images
-            setAssets(prev => [...prev, newAsset]);
-        }
+      const newAsset: Asset = {
+        id: `asset-${Date.now()}-${Math.random()}`,
+        name: file.name,
+        type,
+        url,
       };
-      reader.readAsDataURL(file);
+
+      if (type === 'video' || type === 'audio') {
+        const mediaElement = document.createElement(type) as HTMLVideoElement | HTMLAudioElement;
+        mediaElement.src = url;
+        mediaElement.onloadedmetadata = () => {
+          newAsset.duration = mediaElement.duration;
+          setAssets(prev => [...prev, newAsset]);
+        };
+      } else {
+          newAsset.duration = 5; // Default 5s duration for images
+          setAssets(prev => [...prev, newAsset]);
+      }
     });
     toast({ title: `${files.length} file(s) added to media bin.` });
   };
@@ -135,8 +131,12 @@ export default function VideoDonPage() {
     let targetTrack = tracks.find(t => t.type === targetTrackType && t.clips.length === 0);
     
     if(!targetTrack) {
-        toast({ variant: 'destructive', title: 'No empty track', description: `Please add a new ${targetTrackType} track.`});
-        return;
+        // If no empty track, find the first available track of the correct type
+        targetTrack = tracks.find(t => t.type === targetTrackType);
+        if(!targetTrack) {
+            toast({ variant: 'destructive', title: 'No suitable track', description: `Please add a new ${targetTrackType} track.`});
+            return;
+        }
     }
 
     const newClip: TimelineClip = {
