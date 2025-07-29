@@ -63,7 +63,8 @@ import {
   Redo2,
   Scaling,
   Check,
-  XCircle
+  XCircle,
+  Smile,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import Image from 'next/image';
@@ -94,6 +95,10 @@ const textAndShapeTools = [
     { icon: Type, name: 'Text', shortcut: 'T' },
     { icon: PenTool, name: 'Pen Tool', shortcut: 'P' },
 ]
+
+const stickerTools = [
+    { icon: Smile, name: 'Stickers', shortcut: 'S' },
+];
 
 const navigationTools = [
   { icon: Hand, name: 'Hand Tool', shortcut: 'H' },
@@ -167,7 +172,7 @@ interface EditorState {
 }
 
 type Point = { x: number; y: number };
-type ActivePanel = 'layers' | 'text' | 'brightness-contrast' | 'hue-saturation' | 'resize' | 'brush';
+type ActivePanel = 'layers' | 'text' | 'brightness-contrast' | 'hue-saturation' | 'resize' | 'brush' | 'stickers';
 
 const socialMediaPresets = {
   'original': { width: 0, height: 0, name: 'Original Image Size' }, // Placeholder, will be replaced
@@ -207,10 +212,12 @@ export default function ImageEditorPage() {
     const [brushSize, setBrushSize] = useState(5);
     const [isMoving, setIsMoving] = useState(false);
     const [moveStart, setMoveStart] = useState<{ x: number, y: number, layerX: number, layerY: number } | null>(null);
-    const [smudgePath, setSmudgePath] = useState<Point[]>([]);
     const mainCanvasContainerRef = useRef<HTMLDivElement>(null);
     const [isPanning, setIsPanning] = useState(false);
     const [panStart, setPanStart] = useState<{ x: number, y: number, scrollLeft: number, scrollTop: number } | null>(null);
+    const [stickerSearchQuery, setStickerSearchQuery] = useState("");
+    const [stickerResults, setStickerResults] = useState<string[]>([]);
+    const [isStickerLoading, setIsStickerLoading] = useState(false);
 
 
     // State for Undo/Redo
@@ -309,6 +316,8 @@ export default function ImageEditorPage() {
             setActivePanel('brush');
         } else if (['Text'].includes(activeTool)) {
             setActivePanel('text');
+        } else if (['Stickers'].includes(activeTool)) {
+            setActivePanel('stickers');
         } else if (activePanel !== 'resize' && activePanel !== 'brightness-contrast' && activePanel !== 'hue-saturation') {
             setActivePanel('layers');
         }
@@ -398,9 +407,9 @@ export default function ImageEditorPage() {
     
         const drawPromises = layers.filter(l => l.visible).map(layer => {
             return new Promise<void>(resolve => {
-                if (layer.type === 'image' && imageUrl) {
+                if (layer.type === 'image' && (layer.name === 'Background' ? imageUrl : layer.canvasDataUrl)) {
                     const img = document.createElement('img');
-                    img.src = imageUrl;
+                    img.src = (layer.name === 'Background' ? imageUrl : layer.canvasDataUrl)!;
                     img.onload = () => {
                         ctx.globalAlpha = layer.opacity / 100;
                         ctx.drawImage(img, layer.x, layer.y, canvasDimensions.width, canvasDimensions.height);
@@ -878,6 +887,42 @@ export default function ImageEditorPage() {
       }
     };
 
+    const handleStickerSearch = async () => {
+        if (!stickerSearchQuery) return;
+        setIsStickerLoading(true);
+        setStickerResults([]);
+        try {
+            const result = await imageGeneration({ prompt: `A high-quality, professional, anime style sticker of a ${stickerSearchQuery} with a transparent background` });
+            if (result.media) {
+                setStickerResults([result.media]); // For now, just show one result
+            }
+        } catch (error) {
+            console.error("Error generating sticker:", error);
+            toast({ variant: 'destructive', title: 'Sticker Generation Failed', description: 'Could not generate a sticker.' });
+        } finally {
+            setIsStickerLoading(false);
+        }
+    };
+    
+    const handleAddStickerLayer = (stickerUrl: string) => {
+        const newLayer: Layer = {
+            id: Date.now(),
+            name: `Sticker ${stickerSearchQuery}`,
+            visible: true,
+            locked: false,
+            opacity: 100,
+            blendMode: 'Normal',
+            type: 'image',
+            canvasDataUrl: stickerUrl,
+            x: 50,
+            y: 50,
+        };
+        _setLayers(prev => [...prev, newLayer]);
+        setActiveLayer(newLayer.id);
+        recordHistory();
+        toast({ title: 'Sticker Added!', description: 'The sticker has been added as a new layer.' });
+    };
+
   const handleTextChange = (id: number, newContent: string) => {
     _setTextElements(prev => prev.map(el => el.id === id ? { ...el, content: newContent } : el));
   };
@@ -996,6 +1041,45 @@ export default function ImageEditorPage() {
 
   const renderRightPanel = () => {
     switch(activePanel) {
+      case 'stickers':
+        return (
+          <Card className="flex-grow rounded-none border-0 shadow-none">
+            <CardHeader className="p-4 flex flex-row items-center justify-between">
+              <CardTitle className="text-lg flex items-center gap-2">
+                <Smile /> Stickers
+              </CardTitle>
+            </CardHeader>
+            <Separator />
+            <CardContent className="p-4 space-y-4">
+              <div className="flex gap-2">
+                <Input
+                  placeholder="e.g., 'cool anime cat'"
+                  value={stickerSearchQuery}
+                  onChange={(e) => setStickerSearchQuery(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && handleStickerSearch()}
+                />
+                <Button size="icon" onClick={handleStickerSearch} disabled={isStickerLoading}>
+                  {isStickerLoading ? <SnakeLoader /> : <Search />}
+                </Button>
+              </div>
+              <ScrollArea className="h-[calc(100vh-450px)]">
+                <div className="grid grid-cols-2 gap-2">
+                    {stickerResults.map((stickerUrl, index) => (
+                        <div key={index} className="relative aspect-square cursor-pointer" onClick={() => handleAddStickerLayer(stickerUrl)}>
+                            <Image src={stickerUrl} alt={`Sticker ${index + 1}`} layout="fill" objectFit="contain" className="bg-muted/20 rounded-md" />
+                        </div>
+                    ))}
+                </div>
+                {isStickerLoading && (
+                    <div className="flex justify-center items-center py-8">
+                        <SnakeLoader />
+                    </div>
+                )}
+              </ScrollArea>
+            </CardContent>
+          </Card>
+        );
+
       case 'brush':
         return (
           <Card className="flex-grow rounded-none border-0 shadow-none">
@@ -1178,7 +1262,7 @@ export default function ImageEditorPage() {
                               {layer.visible ? <Eye className="h-4 w-4"/> : <EyeOff className="h-4 w-4 text-muted-foreground"/>}
                           </Button>
                           <div className="w-12 h-8 bg-muted rounded-sm border border-border relative overflow-hidden flex items-center justify-center">
-                              {layer.type === 'image' && imageUrl && layer.name === 'Background' && <Image src={imageUrl} alt={layer.name} fill style={{objectFit: "cover"}} />}
+                              {layer.type === 'image' && layer.name === 'Background' && imageUrl && <Image src={imageUrl} alt={layer.name} fill style={{objectFit: "cover"}} />}
                               {layer.type === 'image' && layer.canvasDataUrl && <Image src={layer.canvasDataUrl} alt={layer.name} fill style={{objectFit: "contain"}} />}
                               {layer.type === 'drawing' && layer.canvasDataUrl && <Image src={layer.canvasDataUrl} alt={layer.name} fill style={{objectFit: "contain"}} />}
                               {layer.type === 'text' && <Type className="w-6 h-6 text-muted-foreground"/>}
@@ -1335,6 +1419,8 @@ export default function ImageEditorPage() {
             {paintingTools.map((tool) => ( <Button key={tool.name} variant={activeTool === tool.name ? 'secondary' : 'ghost'} size="icon" onClick={() => setActiveTool(tool.name)} title={`${tool.name} (${tool.shortcut})`}> <tool.icon className="w-5 h-5" /> </Button>))}
              <Separator className="my-2"/>
              {textAndShapeTools.map((tool) => ( <Button key={tool.name} variant={activeTool === tool.name ? 'secondary' : 'ghost'} size="icon" onClick={() => setActiveTool(tool.name)} title={`${tool.name} (${tool.shortcut})`}> <tool.icon className="w-5 h-5" /> </Button> ))}
+             <Separator className="my-2"/>
+             {stickerTools.map((tool) => ( <Button key={tool.name} variant={activeTool === tool.name ? 'secondary' : 'ghost'} size="icon" onClick={() => setActiveTool(tool.name)} title={`${tool.name} (${tool.shortcut})`}> <tool.icon className="w-5 h-5" /> </Button> ))}
             <Separator className="my-2"/>
              {navigationTools.map((tool) => ( <Button key={tool.name} variant={activeTool === tool.name ? 'secondary' : 'ghost'} size="icon" onClick={() => { setActiveTool(tool.name); if(tool.name === 'Zoom In') handleZoom('in'); if(tool.name === 'Zoom Out') handleZoom('out');}} title={`${tool.name} (${tool.shortcut})`}> <tool.icon className="w-5 h-5" /> </Button> ))}
              <Separator className="my-2"/>
@@ -1420,3 +1506,5 @@ export default function ImageEditorPage() {
     </div>
   );
 }
+
+    
