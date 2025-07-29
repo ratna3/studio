@@ -1,11 +1,12 @@
+
 // src/hooks/useAuth.tsx
 'use client';
 
 import { useState, useEffect, createContext, useContext, ReactNode } from 'react';
 import { onAuthStateChanged, User } from 'firebase/auth';
+import { useRouter, usePathname } from 'next/navigation';
 import { auth, signInWithGoogle, signOutUser, getUserProfile } from '@/lib/firebase';
-import { Header } from '@/components/layout/Header';
-import { Footer } from '@/components/layout/Footer';
+import { SnakeLoader } from '@/components/common/SnakeLoader';
 
 interface UserProfile {
   [key: string]: any;
@@ -26,10 +27,13 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [user, setUser] = useState<User | null>(null);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
+  const router = useRouter();
+  const pathname = usePathname();
 
   const fetchUserProfile = async (uid: string) => {
     const profile = await getUserProfile(uid);
     setUserProfile(profile);
+    return profile;
   };
 
   const reloadUserProfile = async () => {
@@ -40,9 +44,17 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      setLoading(true);
       setUser(user);
       if (user) {
-        await fetchUserProfile(user.uid);
+        const profile = await fetchUserProfile(user.uid);
+        if (profile && !profile.profileComplete) {
+            if(pathname !== '/login/complete-profile') {
+                router.push('/login/complete-profile');
+            }
+        } else if (pathname.startsWith('/login')) {
+            router.push('/');
+        }
       } else {
         setUserProfile(null);
       }
@@ -50,8 +62,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     });
 
     return () => unsubscribe();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
+  
   const value = {
     user,
     userProfile,
@@ -63,11 +76,11 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
   return (
     <AuthContext.Provider value={value}>
-        <Header />
-          <main className="flex-grow">
-            {children}
-          </main>
-        <Footer />
+        {loading ? (
+             <div className="flex-grow flex items-center justify-center min-h-screen">
+                <SnakeLoader className="h-12 w-12"/>
+            </div>
+        ) : children}
     </AuthContext.Provider>
   );
 };

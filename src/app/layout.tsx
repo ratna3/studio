@@ -2,6 +2,8 @@ import type {Metadata} from 'next';
 import './globals.css';
 import { Toaster } from "@/components/ui/toaster"
 import { AuthProvider } from '@/hooks/useAuth';
+import { Header } from '@/components/layout/Header';
+import { Footer } from '@/components/layout/Footer';
 
 export const metadata: Metadata = {
   title: 'DON.AI',
@@ -25,7 +27,13 @@ export default function RootLayout({
       </head>
       <body className="font-body antialiased animated-gradient-bg">
         <AuthProvider>
-          {children}
+           <div className="flex flex-col min-h-screen">
+              <Header />
+                <main className="flex-grow flex flex-col">
+                  {children}
+                </main>
+              <Footer />
+            </div>
         </AuthProvider>
         <Toaster />
       </body>

@@ -1,3 +1,4 @@
+
 // src/app/login/page.tsx
 "use client";
 
@@ -20,18 +21,18 @@ export default function LoginPage() {
   const [mode, setMode] = useState<AuthMode>('login');
   const [isSigningIn, setIsSigningIn] = useState(false);
   const { toast } = useToast();
-  const { user, userProfile, signIn } = useAuth();
+  const { user, userProfile, signIn, loading } = useAuth();
   const router = useRouter();
 
   useEffect(() => {
-    if (user && userProfile) {
-      if (userProfile.profileComplete) {
-        router.push('/');
-      } else {
-        router.push('/login/complete-profile');
-      }
+    if (!loading && user) {
+        if (userProfile?.profileComplete) {
+            router.push('/');
+        } else {
+            router.push('/login/complete-profile');
+        }
     }
-  }, [user, userProfile, router]);
+  }, [user, userProfile, loading, router]);
 
   const handleGoogleSignIn = async () => {
     setIsSigningIn(true);
@@ -42,7 +43,7 @@ export default function LoginPage() {
           title: 'Success!',
           description: 'You have been signed in successfully.',
         });
-        // The useEffect hook will handle redirection.
+        // The useEffect hook in AuthProvider will handle redirection.
       } else {
         throw new Error('Sign in failed');
       }
@@ -67,53 +68,51 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="flex flex-col min-h-screen">
-      <main className="flex-grow flex items-center justify-center px-4 py-24">
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5 }}
-        >
-          <Card className="w-full max-w-md bg-card/50 card-border-glow">
-            <CardHeader className="text-center">
-              <CardTitle className="text-2xl text-primary neon-glow-primary">
-                {mode === 'login' ? 'Welcome Back' : 'Create an Account'}
-              </CardTitle>
-              <CardDescription>
-                {mode === 'login' ? 'Sign in to continue to DON.AI' : 'Get started with the ultimate creative suite.'}
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <form className="space-y-4" onSubmit={handleSubmit}>
-                <div className="space-y-2">
-                  <Label htmlFor="email">Email</Label>
-                  <Input id="email" type="email" placeholder="you@example.com" required />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="password">Password</Label>
-                  <Input id="password" type="password" required />
-                </div>
-                <Button type="submit" className="w-full" disabled>
-                  {mode === 'login' ? 'Login' : 'Create Account'}
-                </Button>
-              </form>
-              <Separator className="my-6" />
-              <Button variant="outline" className="w-full" onClick={handleGoogleSignIn} disabled={isSigningIn}>
-                {isSigningIn ? <SnakeLoader /> : <FcGoogle className="mr-2 h-5 w-5" />}
-                Sign in with Google
+    <div className="flex-grow flex items-center justify-center px-4 py-24">
+      <motion.div
+        initial={{ opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.5 }}
+      >
+        <Card className="w-full max-w-md bg-card/50 card-border-glow">
+          <CardHeader className="text-center">
+            <CardTitle className="text-2xl text-primary neon-glow-primary">
+              {mode === 'login' ? 'Welcome Back' : 'Create an Account'}
+            </CardTitle>
+            <CardDescription>
+              {mode === 'login' ? 'Sign in to continue to DON.AI' : 'Get started with the ultimate creative suite.'}
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form className="space-y-4" onSubmit={handleSubmit}>
+              <div className="space-y-2">
+                <Label htmlFor="email">Email</Label>
+                <Input id="email" type="email" placeholder="you@example.com" required />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="password">Password</Label>
+                <Input id="password" type="password" required />
+              </div>
+              <Button type="submit" className="w-full" disabled>
+                {mode === 'login' ? 'Login' : 'Create Account'}
               </Button>
-            </CardContent>
-            <CardFooter className="justify-center">
-              <button
-                onClick={() => setMode(mode === 'login' ? 'signup' : 'login')}
-                className="text-sm text-muted-foreground hover:text-primary transition-colors"
-              >
-                {mode === 'login' ? "Don't have an account? Sign Up" : 'Already have an account? Login'}
-              </button>
-            </CardFooter>
-          </Card>
-        </motion.div>
-      </main>
+            </form>
+            <Separator className="my-6" />
+            <Button variant="outline" className="w-full" onClick={handleGoogleSignIn} disabled={isSigningIn}>
+              {isSigningIn ? <SnakeLoader /> : <FcGoogle className="mr-2 h-5 w-5" />}
+              Sign in with Google
+            </Button>
+          </CardContent>
+          <CardFooter className="justify-center">
+            <button
+              onClick={() => setMode(mode === 'login' ? 'signup' : 'login')}
+              className="text-sm text-muted-foreground hover:text-primary transition-colors"
+            >
+              {mode === 'login' ? "Don't have an account? Sign Up" : 'Already have an account? Login'}
+            </button>
+          </CardFooter>
+        </Card>
+      </motion.div>
     </div>
   );
 }
