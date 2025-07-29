@@ -501,10 +501,7 @@ export default function ImageEditorPage() {
           setIsSelecting(false);
           setStartPoint(null);
           if (selectionRect.width > 5 || selectionRect.height > 5) {
-            if (activeTool === 'Crop') {
-              const cropPrompt = `Crop the image to the rectangular area from (${Math.round(selectionRect.x)}, ${Math.round(selectionRect.y)}) to (${Math.round(selectionRect.x + selectionRect.width)}, ${Math.round(selectionRect.y + selectionRect.height)}). Discard everything outside of this area.`;
-              runAiSmartSelection(cropPrompt);
-            } else if (activeTool === 'Marquee') {
+            if (activeTool === 'Marquee') {
                const selectionPrompt = `The user selected a rectangular area from (${Math.round(selectionRect.x)}, ${Math.round(selectionRect.y)}) to (${Math.round(selectionRect.x + selectionRect.width)}, ${Math.round(selectionRect.y + selectionRect.height)}).`;
                runAiSmartSelection(`${selectionPrompt} Select the main subject within this area and make the background transparent.`);
             } else if (activeTool === 'Magnetic Lasso') {
@@ -512,7 +509,9 @@ export default function ImageEditorPage() {
                runAiSmartSelection(`${selectionPrompt} Select the subject by finding its magnetic boundary within this rectangular area and make the background transparent.`);
             }
           } 
-          setTimeout(() => setSelectionRect(null), 200);
+          if (activeTool !== 'Crop') {
+            setTimeout(() => setSelectionRect(null), 200);
+          }
         }
     };
     
@@ -884,8 +883,8 @@ export default function ImageEditorPage() {
                         <MenubarSubTrigger>Adjustments</MenubarSubTrigger>
                         <MenubarSubContent>
                              <MenubarItem onClick={() => setActivePanel('brightness-contrast')}>Brightness/Contrast</MenubarItem>
-                             <MenubarItem onClick={() => runAiImageAction('Auto-adjust levels of the image to improve tonal range.', 'Auto-Adjusting Levels...')}>Levels</MenubarItem>
-                             <MenubarItem onClick={() => runAiImageAction('Apply an S-curve to the image to increase contrast.', 'Applying S-Curve...')}>Curves</MenubarItem>
+                             <MenubarItem disabled>Levels</MenubarItem>
+                             <MenubarItem disabled>Curves</MenubarItem>
                              <MenubarItem onClick={() => setActivePanel('hue-saturation')}>Hue/Saturation</MenubarItem>
                         </MenubarSubContent>
                     </MenubarSub>
