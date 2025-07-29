@@ -90,6 +90,7 @@ export const Header = () => {
           <Link href="/image-don" className="text-sm hover:text-primary transition-colors duration-300">Image Don</Link>
           <Link href="/video-don" className="text-sm hover:text-primary transition-colors duration-300">Video Don</Link>
           <Link href="/music-don" className="text-sm hover:text-primary transition-colors duration-300">Music Don</Link>
+          <Link href="/about" className="text-sm hover:text-primary transition-colors duration-300">About</Link>
         </nav>
         {!isEditorPage && (
           <Link href="/login">
