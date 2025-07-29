@@ -859,8 +859,7 @@ export default function ImageEditorPage() {
                              <MenubarItem onClick={() => setActivePanel('hue-saturation')}>Hue/Saturation</MenubarItem>
                         </MenubarSubContent>
                     </MenubarSub>
-                    <MenubarItem onClick={() => setActivePanel('resize')}>Image Size</MenubarItem>
-                    <MenubarItem onClick={() => setActivePanel('resize')}>Canvas Size</MenubarItem>
+                    <MenubarItem onClick={() => setActivePanel('resize')}>Image / Canvas Size</MenubarItem>
                 </MenubarContent>
               </MenubarMenu>
                <MenubarMenu>
