@@ -145,15 +145,20 @@ export default function MusicDonPage() {
     for(let i = 0; i < bufferLength; i++) {
         barHeight = dataArray[i];
         
-        const primaryColor = getComputedStyle(document.documentElement).getPropertyValue('--primary').trim();
-        const accentColor = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
+        const primaryColorStr = getComputedStyle(document.documentElement).getPropertyValue('--primary').trim();
+        const accentColorStr = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
 
-        const primHSL = primaryColor.split(" ").map(Number);
-        const accHSL = accentColor.split(" ").map(Number);
+        const parseHsl = (hslStr: string) => {
+          const [h, s, l] = hslStr.replace(/%/g, '').split(' ').map(parseFloat);
+          return {h, s, l};
+        }
+
+        const primaryColor = parseHsl(primaryColorStr);
+        const accentColor = parseHsl(accentColorStr);
 
         const gradient = ctx.createLinearGradient(0, canvas.height, 0, canvas.height - barHeight / 2);
-        gradient.addColorStop(0, `hsl(${accHSL[0]}, ${accHSL[1]}%, ${accHSL[2]}%)`);
-        gradient.addColorStop(1, `hsl(${primHSL[0]}, ${primHSL[1]}%, ${primHSL[2]}%)`);
+        gradient.addColorStop(0, `hsl(${accentColor.h}, ${accentColor.s}%, ${accentColor.l}%)`);
+        gradient.addColorStop(1, `hsl(${primaryColor.h}, ${primaryColor.s}%, ${primaryColor.l}%)`);
         
         ctx.fillStyle = gradient;
         ctx.fillRect(x, canvas.height - barHeight / 2, barWidth, barHeight / 2);
