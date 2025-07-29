@@ -4,17 +4,15 @@
  * @fileOverview An AI service for generating videos from text prompts.
  *
  * - videoGeneration - A function that generates a video based on a text prompt.
- * - VideoGenerationOutput - The return type for the videoGeneration function.
  */
 
 import {ai} from '@/ai/genkit';
 import {googleAI} from '@genkit-ai/googleai';
+import {
+  VideoGenerationOutputSchema,
+  type VideoGenerationOutput,
+} from './video-generation.types';
 import {z} from 'genkit';
-
-export const VideoGenerationOutputSchema = z.object({
-  video: z.string().describe("The generated video as a data URI. Expected format: 'data:video/mp4;base64,<encoded_data>'."),
-});
-export type VideoGenerationOutput = z.infer<typeof VideoGenerationOutputSchema>;
 
 
 export async function videoGeneration(prompt: string): Promise<VideoGenerationOutput> {
