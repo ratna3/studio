@@ -50,19 +50,14 @@ import {
   PaintBucket,
   Blend,
   Brush,
-  Spline,
   AppWindow,
   File,
   Edit,
   Image as ImageIcon,
   BoxSelect,
   View,
-  CheckSquare,
   PenTool,
-  GitBranch,
-  Squirrel,
   Search,
-  Palette,
   X,
   Undo2,
   Redo2,
@@ -77,7 +72,6 @@ import { Label } from '@/components/ui/label';
 import { motion } from 'framer-motion';
 import { imageGeneration } from '@/ai/flows/image-generation';
 import { findFont } from '@/ai/flows/font-finder';
-import { smartSelection } from '@/ai/flows/smart-selection';
 import { useToast } from '@/hooks/use-toast';
 import { SnakeLoader } from '@/components/common/SnakeLoader';
 import { resizeImage } from '@/ai/flows/resize-image';
@@ -94,13 +88,11 @@ const paintingTools = [
     { icon: Eraser, name: 'Eraser', shortcut: 'E' },
     { icon: PaintBucket, name: 'Paint Bucket', shortcut: 'G' },
     { icon: Pipette, name: 'Color Picker', shortcut: 'I' },
-    { icon: Spline, name: 'Smudge Tool', shortcut: '' },
 ];
 
 const textAndShapeTools = [
     { icon: Type, name: 'Text', shortcut: 'T' },
     { icon: PenTool, name: 'Pen Tool', shortcut: 'P' },
-    { icon: CheckSquare, name: 'Rectangle Tool', shortcut: 'U' },
 ]
 
 const navigationTools = [
@@ -310,9 +302,9 @@ export default function ImageEditorPage() {
     }, [handleUndo, handleRedo, polygonPoints, selectionRect]);
 
     useEffect(() => {
-        if (['Brush', 'Pencil', 'Eraser', 'Smudge Tool', 'Pen Tool'].includes(activeTool)) {
+        if (['Brush', 'Pencil', 'Eraser', 'Pen Tool'].includes(activeTool)) {
             setActivePanel('brush');
-        } else if (['Text', 'Rectangle Tool'].includes(activeTool)) {
+        } else if (['Text'].includes(activeTool)) {
             setActivePanel('text');
         } else if (activePanel !== 'resize' && activePanel !== 'brightness-contrast' && activePanel !== 'hue-saturation') {
             setActivePanel('layers');
@@ -690,7 +682,7 @@ export default function ImageEditorPage() {
       if (['Auto cut', 'Crop'].includes(activeTool)) {
           setIsSelecting(true);
           setSelectionRect({ x, y, width: 0, height: 0 });
-      } else if (['Brush', 'Pencil', 'Eraser', 'Rectangle Tool', 'Smudge Tool', 'Pen Tool'].includes(activeTool)) {
+      } else if (['Brush', 'Pencil', 'Eraser', 'Pen Tool'].includes(activeTool)) {
           let layer = layers.find(l => l.id === activeLayer);
           if (!layer || (layer.type !== 'drawing' && !layer.locked)) {
               const newLayerId = Date.now();
@@ -715,15 +707,13 @@ export default function ImageEditorPage() {
           }
           
           setIsDrawing(true);
-          if (activeTool === 'Smudge Tool') {
-            setSmudgePath([{ x, y }]);
-          } else {
-            const ctx = drawingCanvasRef.current?.getContext('2d');
-            if (ctx) {
-              ctx.beginPath();
-              ctx.moveTo(x, y);
-            }
+
+          const ctx = drawingCanvasRef.current?.getContext('2d');
+          if (ctx) {
+            ctx.beginPath();
+            ctx.moveTo(x, y);
           }
+          
       } else if (activeTool === 'Text') {
           handleAddLayer('text');
           _setTextElements(prev => prev.map(el => ({ ...el, isEditing: false })));
@@ -781,8 +771,6 @@ export default function ImageEditorPage() {
                 ctx.lineJoin = 'round';
                 ctx.stroke();
             }
-        } else if (isDrawing && activeTool === 'Smudge Tool') {
-            setSmudgePath(prev => [...prev, { x: currentX, y: currentY }]);
         } else if (isMoving && moveStart) {
             const dx = (e.clientX - moveStart.x) / zoom;
             const dy = (e.clientY - moveStart.y) / zoom;
@@ -790,60 +778,6 @@ export default function ImageEditorPage() {
         }
     };
     
-    const handleApplySmudge = async () => {
-        const activeLayerData = layers.find(l => l.id === activeLayer);
-        if (!activeLayerData || !activeLayerData.canvasDataUrl) {
-            toast({ variant: 'destructive', title: 'Empty Layer', description: 'Cannot apply smudge to an empty drawing layer.' });
-            return;
-        }
-
-        setLoading(true);
-        setLoadingMessage('Applying smudge effect...');
-        
-        // Create a temporary canvas to draw the path
-        const pathCanvas = document.createElement('canvas');
-        pathCanvas.width = canvasDimensions.width;
-        pathCanvas.height = canvasDimensions.height;
-        const pathCtx = pathCanvas.getContext('2d');
-
-        if (pathCtx) {
-            pathCtx.strokeStyle = 'black';
-            pathCtx.lineWidth = brushSize;
-            pathCtx.lineCap = 'round';
-            pathCtx.lineJoin = 'round';
-            pathCtx.beginPath();
-            pathCtx.moveTo(smudgePath[0].x, smudgePath[0].y);
-            smudgePath.forEach(point => pathCtx.lineTo(point.x, point.y));
-            pathCtx.stroke();
-        }
-
-        const pathDataUrl = pathCanvas.toDataURL();
-        
-        try {
-            const result = await imageGeneration({
-                prompt: `Apply a smudge effect with a ${brushSize}px brush, following the black path in the provided image. The original content is on the other image.`,
-                photoDataUri: activeLayerData.canvasDataUrl,
-                // A bit of a hack: pass the path as a second image in the prompt
-                // The model should be smart enough to figure it out
-            });
-
-            if (result.media) {
-                const newLayers = layers.map(l => l.id === activeLayer ? { ...l, canvasDataUrl: result.media } : l);
-                _setLayers(newLayers);
-                recordHistory();
-                toast({ title: 'Smudge Applied!', description: 'The AI has applied the smudge effect.' });
-            }
-        } catch (error) {
-            console.error('Smudge tool error:', error);
-            toast({ variant: 'destructive', title: 'Smudge Failed', description: 'Could not apply the smudge effect.' });
-        } finally {
-            setLoading(false);
-            setLoadingMessage(null);
-            setSmudgePath([]);
-        }
-    };
-
-
     const handleMouseUp = () => {
         if (isSelecting && selectionRect) {
             setIsSelecting(false);
@@ -857,18 +791,9 @@ export default function ImageEditorPage() {
         } else if (isDrawing) {
             setIsDrawing(false);
             
-            if(activeTool === 'Smudge Tool' && smudgePath.length > 1) {
-                handleApplySmudge();
-                return;
-            }
-
             const ctx = drawingCanvasRef.current?.getContext('2d');
             if(ctx) {
                ctx.closePath();
-               if(activeTool === 'Rectangle Tool' && startPoint && currentMousePos) {
-                 ctx.fillStyle = brushColor;
-                 ctx.fillRect(startPoint.x, startPoint.y, currentMousePos.x - startPoint.x, currentMousePos.y - startPoint.y);
-               }
 
                const activeLayerData = layers.find(l => l.id === activeLayer);
                const compositeCanvas = document.createElement('canvas');
@@ -967,15 +892,6 @@ export default function ImageEditorPage() {
         <>
             <svg className="absolute top-0 left-0 w-full h-full pointer-events-none z-10">
             {selectionRect && ( <rect x={selectionRect.x} y={selectionRect.y} width={selectionRect.width} height={selectionRect.height} fill="rgba(0,0,0,0.3)" stroke={strokeStyle} strokeWidth="1" strokeDasharray="4 2" /> )}
-            {isDrawing && activeTool === 'Smudge Tool' && smudgePath.length > 1 && (
-                <polyline
-                    points={smudgePath.map(p => `${p.x},${p.y}`).join(' ')}
-                    fill="none"
-                    stroke="hsl(var(--accent))"
-                    strokeWidth="2"
-                    strokeDasharray="4 2"
-                />
-            )}
             </svg>
             {activeTool === 'Crop' && selectionRect && (
                 <div className="absolute z-20 pointer-events-auto" style={{ left: selectionRect.x, top: selectionRect.y + selectionRect.height + 10 }}>
@@ -1407,7 +1323,7 @@ export default function ImageEditorPage() {
           </div>
 
           <main className="flex-grow flex items-center justify-center bg-background/80 overflow-auto p-4">
-             <div ref={canvasRef} className={cn("relative bg-muted/20 shadow-lg bg-white origin-center", ['Brush', 'Pencil', 'Eraser', 'Paint Bucket', 'Rectangle Tool', 'Color Picker', 'Smudge Tool', 'Pen Tool'].includes(activeTool) ? 'cursor-crosshair' : (activeTool === 'Text' ? 'cursor-text' : (activeTool === 'Move' ? 'cursor-move' : 'cursor-default')))} onClick={handleCanvasClick} onMouseDown={handleMouseDown} onMouseMove={handleMouseMove} onMouseUp={handleMouseUp} onMouseLeave={handleMouseUp} style={{ width: `${canvasDimensions.width}px`, height: `${canvasDimensions.height}px`, transform: `scale(${zoom})` }}>
+             <div ref={canvasRef} className={cn("relative bg-muted/20 shadow-lg bg-white origin-center", ['Brush', 'Pencil', 'Eraser', 'Paint Bucket', 'Color Picker', 'Pen Tool'].includes(activeTool) ? 'cursor-crosshair' : (activeTool === 'Text' ? 'cursor-text' : (activeTool === 'Move' ? 'cursor-move' : 'cursor-default')))} onClick={handleCanvasClick} onMouseDown={handleMouseDown} onMouseMove={handleMouseMove} onMouseUp={handleMouseUp} onMouseLeave={handleMouseUp} style={{ width: `${canvasDimensions.width}px`, height: `${canvasDimensions.height}px`, transform: `scale(${zoom})` }}>
                 
                 {layers.filter(l => l.visible).map(layer => {
                     const style: React.CSSProperties = {
