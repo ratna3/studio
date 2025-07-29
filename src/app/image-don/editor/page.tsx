@@ -310,7 +310,7 @@ export default function ImageEditorPage() {
     }, [handleUndo, handleRedo, polygonPoints, selectionRect]);
 
     useEffect(() => {
-        if (['Brush', 'Pencil', 'Eraser', 'Smudge Tool'].includes(activeTool)) {
+        if (['Brush', 'Pencil', 'Eraser', 'Smudge Tool', 'Pen Tool'].includes(activeTool)) {
             setActivePanel('brush');
         } else if (['Text', 'Rectangle Tool'].includes(activeTool)) {
             setActivePanel('text');
@@ -690,7 +690,7 @@ export default function ImageEditorPage() {
       if (['Auto cut', 'Crop'].includes(activeTool)) {
           setIsSelecting(true);
           setSelectionRect({ x, y, width: 0, height: 0 });
-      } else if (['Brush', 'Pencil', 'Eraser', 'Rectangle Tool', 'Smudge Tool'].includes(activeTool)) {
+      } else if (['Brush', 'Pencil', 'Eraser', 'Rectangle Tool', 'Smudge Tool', 'Pen Tool'].includes(activeTool)) {
           let layer = layers.find(l => l.id === activeLayer);
           if (!layer || (layer.type !== 'drawing' && !layer.locked)) {
               const newLayerId = Date.now();
@@ -765,7 +765,7 @@ export default function ImageEditorPage() {
             const width = Math.abs(currentX - startPoint.x);
             const height = Math.abs(currentY - startPoint.y);
             setSelectionRect({ x, y, width, height });
-        } else if (isDrawing && ['Brush', 'Pencil', 'Eraser'].includes(activeTool)) {
+        } else if (isDrawing && ['Brush', 'Pencil', 'Eraser', 'Pen Tool'].includes(activeTool)) {
             const ctx = drawingCanvasRef.current?.getContext('2d');
             if (ctx) {
                 ctx.lineTo(currentX, currentY);
@@ -1070,6 +1070,10 @@ export default function ImageEditorPage() {
             <CardContent className="p-4 space-y-4">
               <div className="space-y-2">
                 <Label>Brush Size ({brushSize}px)</Label>
+                <Slider value={[brushSize]} onValueChange={(v) => setBrushSize(v[0])} min={1} max={100} step={1} />
+              </div>
+              <div className="space-y-2">
+                <Label>Stroke Width ({brushSize}px)</Label>
                 <Slider value={[brushSize]} onValueChange={(v) => setBrushSize(v[0])} min={1} max={100} step={1} />
               </div>
                <div>
@@ -1403,7 +1407,7 @@ export default function ImageEditorPage() {
           </div>
 
           <main className="flex-grow flex items-center justify-center bg-background/80 overflow-auto p-4">
-             <div ref={canvasRef} className={cn("relative bg-muted/20 shadow-lg bg-white origin-center", ['Brush', 'Pencil', 'Eraser', 'Paint Bucket', 'Rectangle Tool', 'Color Picker', 'Smudge Tool'].includes(activeTool) ? 'cursor-crosshair' : (activeTool === 'Text' ? 'cursor-text' : (activeTool === 'Move' ? 'cursor-move' : 'cursor-default')))} onClick={handleCanvasClick} onMouseDown={handleMouseDown} onMouseMove={handleMouseMove} onMouseUp={handleMouseUp} onMouseLeave={handleMouseUp} style={{ width: `${canvasDimensions.width}px`, height: `${canvasDimensions.height}px`, transform: `scale(${zoom})` }}>
+             <div ref={canvasRef} className={cn("relative bg-muted/20 shadow-lg bg-white origin-center", ['Brush', 'Pencil', 'Eraser', 'Paint Bucket', 'Rectangle Tool', 'Color Picker', 'Smudge Tool', 'Pen Tool'].includes(activeTool) ? 'cursor-crosshair' : (activeTool === 'Text' ? 'cursor-text' : (activeTool === 'Move' ? 'cursor-move' : 'cursor-default')))} onClick={handleCanvasClick} onMouseDown={handleMouseDown} onMouseMove={handleMouseMove} onMouseUp={handleMouseUp} onMouseLeave={handleMouseUp} style={{ width: `${canvasDimensions.width}px`, height: `${canvasDimensions.height}px`, transform: `scale(${zoom})` }}>
                 
                 {layers.filter(l => l.visible).map(layer => {
                     const style: React.CSSProperties = {
