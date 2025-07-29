@@ -172,6 +172,7 @@ interface EditorState {
   layers: Layer[];
   adjustments: ImageAdjustments;
   canvasDimensions: { width: number; height: number };
+  drawingCanvasDataUrl: string | null;
 }
 
 type Point = { x: number; y: number };
@@ -244,16 +245,28 @@ export default function ImageEditorPage() {
             layers,
             adjustments,
             canvasDimensions,
+            drawingCanvasDataUrl: drawingCanvasRef.current?.toDataURL() ?? null,
         };
         pushToHistory(currentState);
     }, [pushToHistory, imageUrl, textElements, layers, adjustments, canvasDimensions]);
-
+    
     const restoreState = useCallback((state: EditorState) => {
         _setImageUrl(state.imageUrl);
         _setTextElements(state.textElements);
         _setLayers(state.layers);
         _setAdjustments(state.adjustments);
         _setCanvasDimensions(state.canvasDimensions);
+        if (drawingCanvasRef.current) {
+            const ctx = drawingCanvasRef.current.getContext('2d');
+            ctx?.clearRect(0, 0, drawingCanvasRef.current.width, drawingCanvasRef.current.height);
+            if (state.drawingCanvasDataUrl) {
+                const img = document.createElement('img');
+                img.src = state.drawingCanvasDataUrl;
+                img.onload = () => {
+                    ctx?.drawImage(img, 0, 0);
+                }
+            }
+        }
     }, []);
 
     const handleUndo = useCallback(() => {
@@ -326,8 +339,15 @@ export default function ImageEditorPage() {
     useEffect(() => {
         // Ensure drawing canvas matches main canvas dimensions
         if (drawingCanvasRef.current) {
+            const currentData = drawingCanvasRef.current.toDataURL();
             drawingCanvasRef.current.width = canvasDimensions.width;
             drawingCanvasRef.current.height = canvasDimensions.height;
+            const ctx = drawingCanvasRef.current.getContext('2d');
+            const img = new window.Image();
+            img.src = currentData;
+            img.onload = () => {
+                ctx?.drawImage(img, 0, 0);
+            }
         }
     }, [canvasDimensions]);
 
@@ -336,7 +356,7 @@ export default function ImageEditorPage() {
           layer.id === id ? { ...layer, visible: !layer.visible } : layer
       );
       _setLayers(newLayers);
-      const currentState = { imageUrl, textElements, layers: newLayers, adjustments, canvasDimensions };
+      const currentState = { imageUrl, textElements, layers: newLayers, adjustments, canvasDimensions, drawingCanvasDataUrl: drawingCanvasRef.current?.toDataURL() ?? null };
       pushToHistory(currentState);
     };
 
@@ -364,7 +384,12 @@ export default function ImageEditorPage() {
             setImageDimensions(newImageDimensions);
             _setImageUrl(newImageUrl);
             setSelectedPreset('original');
-            const currentState = { imageUrl: newImageUrl, textElements, layers, adjustments: defaultAdjustments, canvasDimensions: newImageDimensions };
+            // Clear drawing canvas on new image
+            if (drawingCanvasRef.current) {
+                const ctx = drawingCanvasRef.current.getContext('2d');
+                ctx?.clearRect(0, 0, newImageDimensions.width, newImageDimensions.height);
+            }
+            const currentState = { imageUrl: newImageUrl, textElements: [], layers, adjustments: defaultAdjustments, canvasDimensions: newImageDimensions, drawingCanvasDataUrl: null };
             pushToHistory(currentState);
           };
         };
@@ -373,14 +398,39 @@ export default function ImageEditorPage() {
     };
 
     const handleExport = () => {
-      if (!imageUrl) return;
-      // This is a simplified export. A real implementation would need to merge layers onto a canvas.
-      const link = document.createElement('a');
-      link.href = imageUrl;
-      link.download = 'edited-image.png';
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
+      if (!imageUrl && !drawingCanvasRef.current?.toDataURL()) return;
+
+      const exportCanvas = document.createElement('canvas');
+      exportCanvas.width = canvasDimensions.width;
+      exportCanvas.height = canvasDimensions.height;
+      const ctx = exportCanvas.getContext('2d');
+
+      if (!ctx) return;
+      
+      const img = new window.Image();
+      if(imageUrl){
+          img.src = imageUrl;
+          img.onload = () => {
+              ctx.drawImage(img, 0, 0, canvasDimensions.width, canvasDimensions.height);
+              if (drawingCanvasRef.current) {
+                  ctx.drawImage(drawingCanvasRef.current, 0, 0);
+              }
+              const link = document.createElement('a');
+              link.href = exportCanvas.toDataURL('image/png');
+              link.download = 'edited-image.png';
+              document.body.appendChild(link);
+              link.click();
+              document.body.removeChild(link);
+          };
+      } else if (drawingCanvasRef.current) {
+          ctx.drawImage(drawingCanvasRef.current, 0, 0);
+          const link = document.createElement('a');
+          link.href = exportCanvas.toDataURL('image/png');
+          link.download = 'edited-image.png';
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
+      }
     };
 
     const runAiImageAction = async (prompt: string, loadingMessage: string) => {
@@ -398,7 +448,7 @@ export default function ImageEditorPage() {
 
         if (result.media) {
           _setImageUrl(result.media);
-          const currentState = { imageUrl: result.media, textElements, layers, adjustments, canvasDimensions };
+          const currentState = { imageUrl: result.media, textElements, layers, adjustments, canvasDimensions, drawingCanvasDataUrl: drawingCanvasRef.current?.toDataURL() ?? null };
           pushToHistory(currentState);
           toast({
             title: 'Action Complete!',
@@ -433,7 +483,7 @@ export default function ImageEditorPage() {
 
         if (result.media) {
           _setImageUrl(result.media);
-          const currentState = { imageUrl: result.media, textElements, layers, adjustments, canvasDimensions };
+          const currentState = { imageUrl: result.media, textElements, layers, adjustments, canvasDimensions, drawingCanvasDataUrl: drawingCanvasRef.current?.toDataURL() ?? null };
           pushToHistory(currentState);
           toast({
             title: 'Action Complete!',
@@ -483,7 +533,7 @@ export default function ImageEditorPage() {
             _setCanvasDimensions(newCanvasDimensions);
             setImageDimensions(newCanvasDimensions);
 
-            const currentState = { imageUrl: croppedImageUrl, textElements, layers, adjustments, canvasDimensions: newCanvasDimensions };
+            const currentState = { imageUrl: croppedImageUrl, textElements, layers, adjustments, canvasDimensions: newCanvasDimensions, drawingCanvasDataUrl: drawingCanvasRef.current?.toDataURL() ?? null };
             pushToHistory(currentState);
 
             setSelectionRect(null);
@@ -534,7 +584,7 @@ export default function ImageEditorPage() {
           };
           const newTextElements = [..._textElements, newTextElement];
           _setTextElements(newTextElements);
-          const currentState = { imageUrl, textElements: newTextElements, layers, adjustments, canvasDimensions };
+          const currentState = { imageUrl, textElements: newTextElements, layers, adjustments, canvasDimensions, drawingCanvasDataUrl: drawingCanvasRef.current?.toDataURL() ?? null };
           pushToHistory(currentState);
       }
     };
@@ -587,31 +637,11 @@ export default function ImageEditorPage() {
             }
         } else if (isDrawing && ['Brush', 'Pencil', 'Eraser'].includes(activeTool)) {
             setIsDrawing(false);
-            const drawingCanvas = drawingCanvasRef.current;
-            if (!drawingCanvas || !imageUrl) return;
-
-            const mainCanvas = document.createElement('canvas');
-            mainCanvas.width = canvasDimensions.width;
-            mainCanvas.height = canvasDimensions.height;
-            const mainCtx = mainCanvas.getContext('2d');
-            if (!mainCtx) return;
-
-            const img = document.createElement('img');
-            img.src = imageUrl;
-            img.onload = () => {
-                mainCtx.drawImage(img, 0, 0, canvasDimensions.width, canvasDimensions.height);
-                mainCtx.drawImage(drawingCanvas, 0, 0);
-
-                const newImageUrl = mainCanvas.toDataURL('image/png');
-                _setImageUrl(newImageUrl);
-
-                // Clear drawing canvas for next stroke
-                const drawingCtx = drawingCanvas.getContext('2d');
-                drawingCtx?.clearRect(0, 0, drawingCanvas.width, drawingCanvas.height);
-                
-                const currentState = { imageUrl: newImageUrl, textElements, layers, adjustments, canvasDimensions };
-                pushToHistory(currentState);
+            const ctx = drawingCanvasRef.current?.getContext('2d');
+            if(ctx) {
+               ctx.closePath();
             }
+            recordHistory();
         }
     };
     
@@ -670,7 +700,7 @@ export default function ImageEditorPage() {
     
     if (textChanged) {
         const newTextElements = finalElements.filter((el): el is TextElement => el !== null);
-        const currentState = { imageUrl, textElements: newTextElements, layers, adjustments, canvasDimensions };
+        const currentState = { imageUrl, textElements: newTextElements, layers, adjustments, canvasDimensions, drawingCanvasDataUrl: drawingCanvasRef.current?.toDataURL() ?? null };
         pushToHistory(currentState);
     }
   };
@@ -715,7 +745,7 @@ export default function ImageEditorPage() {
         const preset = socialMediaPresets[presetKey as keyof typeof socialMediaPresets];
         if (preset) {
             _setCanvasDimensions({ width: preset.width, height: preset.height });
-            const currentState = { imageUrl, textElements, layers, adjustments, canvasDimensions: { width: preset.width, height: preset.height } };
+            const currentState = { imageUrl, textElements, layers, adjustments, canvasDimensions: { width: preset.width, height: preset.height }, drawingCanvasDataUrl: drawingCanvasRef.current?.toDataURL() ?? null };
             pushToHistory(currentState);
         }
     }
@@ -736,7 +766,7 @@ export default function ImageEditorPage() {
         if (result.media) {
             _setImageUrl(result.media);
             _setCanvasDimensions({ width: imageDimensions.width, height: imageDimensions.height });
-            const currentState = { imageUrl: result.media, textElements, layers, adjustments, canvasDimensions: imageDimensions };
+            const currentState = { imageUrl: result.media, textElements, layers, adjustments, canvasDimensions: imageDimensions, drawingCanvasDataUrl: drawingCanvasRef.current?.toDataURL() ?? null };
             pushToHistory(currentState);
             toast({
                 title: 'Image Resized!',
