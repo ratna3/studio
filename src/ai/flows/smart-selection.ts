@@ -11,7 +11,7 @@
 import {ai} from '@/ai/genkit';
 import {z} from 'genkit';
 
-export const SmartSelectionInputSchema = z.object({
+const SmartSelectionInputSchema = z.object({
   prompt: z.string().describe('The action to perform on the image (e.g., "crop", "select subject").'),
   photoDataUri: z.string().describe(
     "The source photo as a data URI that must include a MIME type and use Base64 encoding. Expected format: 'data:<mimetype>;base64,<encoded_data>'."
@@ -19,7 +19,7 @@ export const SmartSelectionInputSchema = z.object({
 });
 export type SmartSelectionInput = z.infer<typeof SmartSelectionInputSchema>;
 
-export const SmartSelectionOutputSchema = z.object({
+const SmartSelectionOutputSchema = z.object({
   media: z.string().describe("The edited image as a data URI. Expected format: 'data:image/png;base64,<encoded_data>'."),
 });
 export type SmartSelectionOutput = z.infer<typeof SmartSelectionOutputSchema>;
