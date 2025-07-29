@@ -21,7 +21,7 @@ const BugDetectionAssistantOutputSchema = z.object({
   bugs: z.array(
     z.object({
       description: z.string().describe('A description of the bug or vulnerability.'),
-      location: z.string().describe('The location of the bug in the code (e.g., line number).'),
+      location: z.string().describe('The location of the bug in the code (e.g., line number or function name).'),
       severity: z
         .enum(['high', 'medium', 'low'])
         .describe('The severity of the bug or vulnerability.'),
@@ -42,15 +42,15 @@ const prompt = ai.definePrompt({
   prompt: `You are an AI assistant that helps developers detect potential bugs and vulnerabilities in their code.
 
 You will receive code as input, and you should analyze it to identify any potential bugs or vulnerabilities.
-For each bug or vulnerability that you find, you should provide a description of the bug, its location in the code, its severity (high, medium, or low), and a suggestion for how to fix it.
+For each bug or vulnerability that you find, you should provide a description of the bug, its location in the code (be specific, e.g., line number or function name), its severity (high, medium, or low), and a suggestion for how to fix it.
 
 Language: {{{language}}}
 Code:
-{{{
-    code
-}}}
+\`\`\`{{{language}}}
+{{{code}}}
+\`\`\`
 
-Output the results as a JSON array of bugs and vulnerabilities, as described in the output schema. Make sure the output is valid JSON.
+Output the results as a JSON object containing a 'bugs' array, as described in the output schema. Make sure the output is valid JSON. If no bugs are found, return an empty 'bugs' array.
 `,
 });
 
