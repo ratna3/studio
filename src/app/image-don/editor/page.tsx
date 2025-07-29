@@ -1,5 +1,4 @@
 
-
 // src/app/image-don/editor/page.tsx
 'use client'
 
@@ -116,14 +115,14 @@ interface Layer {
   locked: boolean;
   opacity: number;
   blendMode: string;
-  type: 'image' | 'adjustment' | 'text';
+  type: 'image' | 'adjustment' | 'text' | 'drawing';
+  canvasDataUrl?: string | null;
+  x: number;
+  y: number;
 }
 
 const initialLayers: Layer[] = [
-    { id: 1, name: 'Background', visible: true, locked: true, opacity: 100, blendMode: 'Normal', type: 'image' },
-    { id: 2, name: 'Adjustment Layer 1', visible: true, locked: false, opacity: 75, blendMode: 'Overlay', type: 'adjustment' },
-    { id: 3, name: 'Text Layer', visible: true, locked: false, opacity: 100, blendMode: 'Normal', type: 'text' },
-    { id: 4, name: 'Main Subject', visible: true, locked: false, opacity: 100, blendMode: 'Normal', type: 'image' },
+    { id: 1, name: 'Background', visible: true, locked: true, opacity: 100, blendMode: 'Normal', type: 'image', x: 0, y: 0 },
 ];
 
 const blendModes = [
@@ -172,7 +171,6 @@ interface EditorState {
   layers: Layer[];
   adjustments: ImageAdjustments;
   canvasDimensions: { width: number; height: number };
-  drawingCanvasDataUrl: string | null;
 }
 
 type Point = { x: number; y: number };
@@ -190,7 +188,7 @@ const socialMediaPresets = {
 export default function ImageEditorPage() {
     const [activeTool, setActiveTool] = useState('Move');
     const [activePanel, setActivePanel] = useState<ActivePanel>('layers');
-    const [activeLayer, setActiveLayer] = useState(4);
+    const [activeLayer, setActiveLayer] = useState(1);
     const [isSelecting, setIsSelecting] = useState(false);
     const [selectionRect, setSelectionRect] = useState<Point & { width: number; height: number } | null>(null);
     const [startPoint, setStartPoint] = useState<Point | null>(null);
@@ -204,7 +202,7 @@ export default function ImageEditorPage() {
     const [fontSearchQuery, setFontSearchQuery] = useState("");
     const [availableFonts, setAvailableFonts] = useState(initialFonts);
     const [selectedFont, setSelectedFont] = useState("Arial");
-    const [foregroundColor, setForegroundColor] = useState('#00FFFF'); // Neon Cyan
+    const [fontSize, setFontSize] = useState(24);
     const colorInputRef = useRef<HTMLInputElement>(null);
     const [_canvasDimensions, _setCanvasDimensions] = useState({ width: 800, height: 600 });
     const [imageDimensions, setImageDimensions] = useState({ width: 0, height: 0 });
@@ -214,6 +212,8 @@ export default function ImageEditorPage() {
     const [isDrawing, setIsDrawing] = useState(false);
     const [brushColor, setBrushColor] = useState('#00FFFF');
     const [brushSize, setBrushSize] = useState(5);
+    const [isMoving, setIsMoving] = useState(false);
+    const [moveStart, setMoveStart] = useState<{ x: number, y: number, layerX: number, layerY: number } | null>(null);
 
 
     // State for Undo/Redo
@@ -230,6 +230,17 @@ export default function ImageEditorPage() {
     const layers = _layers;
     const adjustments = _adjustments;
     const canvasDimensions = _canvasDimensions;
+    
+    const getCurrentState = useCallback((): EditorState => {
+        return {
+            imageUrl,
+            textElements,
+            layers: layers.map(l => ({ ...l })),
+            adjustments,
+            canvasDimensions,
+        };
+    }, [imageUrl, textElements, layers, adjustments, canvasDimensions]);
+
 
     const pushToHistory = useCallback((newState: EditorState) => {
       const newHistory = history.slice(0, historyIndex + 1);
@@ -239,16 +250,8 @@ export default function ImageEditorPage() {
     }, [history, historyIndex]);
 
     const recordHistory = useCallback(() => {
-        const currentState = {
-            imageUrl,
-            textElements,
-            layers,
-            adjustments,
-            canvasDimensions,
-            drawingCanvasDataUrl: drawingCanvasRef.current?.toDataURL() ?? null,
-        };
-        pushToHistory(currentState);
-    }, [pushToHistory, imageUrl, textElements, layers, adjustments, canvasDimensions]);
+        pushToHistory(getCurrentState());
+    }, [pushToHistory, getCurrentState]);
     
     const restoreState = useCallback((state: EditorState) => {
         _setImageUrl(state.imageUrl);
@@ -256,17 +259,6 @@ export default function ImageEditorPage() {
         _setLayers(state.layers);
         _setAdjustments(state.adjustments);
         _setCanvasDimensions(state.canvasDimensions);
-        if (drawingCanvasRef.current) {
-            const ctx = drawingCanvasRef.current.getContext('2d');
-            ctx?.clearRect(0, 0, drawingCanvasRef.current.width, drawingCanvasRef.current.height);
-            if (state.drawingCanvasDataUrl) {
-                const img = document.createElement('img');
-                img.src = state.drawingCanvasDataUrl;
-                img.onload = () => {
-                    ctx?.drawImage(img, 0, 0);
-                }
-            }
-        }
     }, []);
 
     const handleUndo = useCallback(() => {
@@ -287,7 +279,7 @@ export default function ImageEditorPage() {
     
     useEffect(() => {
       _setImageUrl(null); // Start with a blank canvas
-      recordHistory();
+      pushToHistory(getCurrentState());
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
@@ -337,29 +329,29 @@ export default function ImageEditorPage() {
             };
         }
     }, [imageUrl, selectedPreset]);
-    
-    useEffect(() => {
-        // Ensure drawing canvas matches main canvas dimensions
-        if (drawingCanvasRef.current) {
-            const currentData = drawingCanvasRef.current.toDataURL();
-            drawingCanvasRef.current.width = canvasDimensions.width;
-            drawingCanvasRef.current.height = canvasDimensions.height;
-            const ctx = drawingCanvasRef.current.getContext('2d');
-            const img = new window.Image();
-            img.src = currentData;
-            img.onload = () => {
-                ctx?.drawImage(img, 0, 0);
-            }
-        }
-    }, [canvasDimensions]);
 
     const toggleLayerVisibility = (id: number) => {
-      const newLayers = layers.map(layer => 
+      _setLayers(layers.map(layer => 
           layer.id === id ? { ...layer, visible: !layer.visible } : layer
-      );
-      _setLayers(newLayers);
-      const currentState = { imageUrl, textElements, layers: newLayers, adjustments, canvasDimensions, drawingCanvasDataUrl: drawingCanvasRef.current?.toDataURL() ?? null };
-      pushToHistory(currentState);
+      ));
+    };
+    
+    const handleAddLayer = (type: 'drawing' | 'text' = 'drawing') => {
+        const newLayer: Layer = {
+            id: Date.now(),
+            name: `${type === 'drawing' ? 'Drawing' : 'Text'} Layer ${layers.length + 1}`,
+            visible: true,
+            locked: false,
+            opacity: 100,
+            blendMode: 'Normal',
+            type: type,
+            canvasDataUrl: type === 'drawing' ? null : undefined,
+            x: 0,
+            y: 0,
+        };
+        _setLayers(prev => [...prev, newLayer]);
+        setActiveLayer(newLayer.id);
+        recordHistory();
     };
 
     const handleOpacityChange = (id: number, newOpacity: number[]) => {
@@ -386,12 +378,9 @@ export default function ImageEditorPage() {
             setImageDimensions(newImageDimensions);
             _setImageUrl(newImageUrl);
             setSelectedPreset('original');
-            // Clear drawing canvas on new image
-            if (drawingCanvasRef.current) {
-                const ctx = drawingCanvasRef.current.getContext('2d');
-                ctx?.clearRect(0, 0, newImageDimensions.width, newImageDimensions.height);
-            }
-            const currentState = { imageUrl: newImageUrl, textElements: [], layers, adjustments: defaultAdjustments, canvasDimensions: newImageDimensions, drawingCanvasDataUrl: null };
+            _setLayers(initialLayers);
+            _setTextElements([]);
+            const currentState = { imageUrl: newImageUrl, textElements: [], layers: initialLayers, adjustments: defaultAdjustments, canvasDimensions: newImageDimensions };
             pushToHistory(currentState);
           };
         };
@@ -400,109 +389,111 @@ export default function ImageEditorPage() {
     };
 
     const handleExport = () => {
-      if (!imageUrl && !drawingCanvasRef.current?.toDataURL()) return;
-
-      const exportCanvas = document.createElement('canvas');
-      exportCanvas.width = canvasDimensions.width;
-      exportCanvas.height = canvasDimensions.height;
-      const ctx = exportCanvas.getContext('2d');
-
-      if (!ctx) return;
-      
-      const img = new window.Image();
-      if(imageUrl){
-          img.src = imageUrl;
-          img.onload = () => {
-              ctx.drawImage(img, 0, 0, canvasDimensions.width, canvasDimensions.height);
-              if (drawingCanvasRef.current) {
-                  ctx.drawImage(drawingCanvasRef.current, 0, 0);
-              }
-              const link = document.createElement('a');
-              link.href = exportCanvas.toDataURL('image/png');
-              link.download = 'edited-image.png';
-              document.body.appendChild(link);
-              link.click();
-              document.body.removeChild(link);
-          };
-      } else if (drawingCanvasRef.current) {
-          ctx.drawImage(drawingCanvasRef.current, 0, 0);
-          const link = document.createElement('a');
-          link.href = exportCanvas.toDataURL('image/png');
-          link.download = 'edited-image.png';
-          document.body.appendChild(link);
-          link.click();
-          document.body.removeChild(link);
-      }
+        const exportCanvas = document.createElement('canvas');
+        exportCanvas.width = canvasDimensions.width;
+        exportCanvas.height = canvasDimensions.height;
+        const ctx = exportCanvas.getContext('2d');
+        if (!ctx) return;
+    
+        // Draw background color or make it transparent
+        ctx.fillStyle = '#FFFFFF'; // Or a background color from your state
+        ctx.fillRect(0, 0, exportCanvas.width, exportCanvas.height);
+    
+        const drawPromises = layers.filter(l => l.visible).map(layer => {
+            return new Promise<void>(resolve => {
+                if (layer.type === 'image' && imageUrl) {
+                    const img = document.createElement('img');
+                    img.src = imageUrl;
+                    img.onload = () => {
+                        ctx.globalAlpha = layer.opacity / 100;
+                        ctx.drawImage(img, layer.x, layer.y, canvasDimensions.width, canvasDimensions.height);
+                        resolve();
+                    };
+                } else if (layer.type === 'drawing' && layer.canvasDataUrl) {
+                    const img = document.createElement('img');
+                    img.src = layer.canvasDataUrl;
+                    img.onload = () => {
+                        ctx.globalAlpha = layer.opacity / 100;
+                        ctx.drawImage(img, layer.x, layer.y);
+                        resolve();
+                    };
+                } else {
+                    resolve();
+                }
+            });
+        });
+    
+        Promise.all(drawPromises).then(() => {
+            ctx.globalAlpha = 1; // Reset alpha
+            // Draw text elements on top
+            textElements.forEach(el => {
+                const layer = layers.find(l => l.id === el.layerId);
+                if (layer && layer.visible) {
+                    ctx.font = `${el.fontSize}px ${el.fontFamily}`;
+                    ctx.fillStyle = el.color;
+                    ctx.globalAlpha = layer.opacity / 100;
+                    ctx.fillText(el.content, el.x, el.y);
+                }
+            });
+    
+            const link = document.createElement('a');
+            link.href = exportCanvas.toDataURL('image/png');
+            link.download = 'edited-image.png';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        });
     };
 
-    const runAiImageAction = async (prompt: string, loadingMessage: string) => {
-      if (!imageUrl) {
-        toast({ variant: 'destructive', title: 'No Image', description: 'Please load an image first.' });
-        return;
-      }
-      setLoading(true);
-      setLoadingMessage(loadingMessage);
-      try {
-        const result = await imageGeneration({
-          prompt,
-          photoDataUri: imageUrl
-        });
-
-        if (result.media) {
-          _setImageUrl(result.media);
-          const currentState = { imageUrl: result.media, textElements, layers, adjustments, canvasDimensions, drawingCanvasDataUrl: drawingCanvasRef.current?.toDataURL() ?? null };
-          pushToHistory(currentState);
-          toast({
-            title: 'Action Complete!',
-            description: 'The AI has processed your request.',
-          });
+    const runAiSmartSelection = async (prompt: string, selection: typeof selectionRect) => {
+        if (!imageUrl) {
+            toast({ variant: 'destructive', title: 'No Image', description: 'Please load an image first.' });
+            return;
         }
-      } catch (error) {
-        console.error("Error during AI image action:", error);
-        toast({
-          variant: 'destructive',
-          title: 'AI Action Failed',
-          description: 'Could not process the image action.',
-        });
-      } finally {
-        setLoading(false);
-        setLoadingMessage(null);
-      }
-    }
-    
-    const runAiSmartSelection = async (prompt: string) => {
-      if (!imageUrl) {
-        toast({ variant: 'destructive', title: 'No Image', description: 'Please load an image first.' });
-        return;
-      }
-      setLoading(true);
-      setLoadingMessage("AI is processing your selection...");
-      try {
-        const result = await smartSelection({
-          prompt,
-          photoDataUri: imageUrl
-        });
+        setLoading(true);
+        setLoadingMessage("AI is processing your selection...");
 
-        if (result.media) {
-          _setImageUrl(result.media);
-          const currentState = { imageUrl: result.media, textElements, layers, adjustments, canvasDimensions, drawingCanvasDataUrl: drawingCanvasRef.current?.toDataURL() ?? null };
-          pushToHistory(currentState);
-          toast({
-            title: 'Action Complete!',
-            description: 'The AI has processed your request.',
-          });
+        const selectionPrompt = selection ? `The user selected a rectangular area from (${Math.round(selection.x)}, ${Math.round(selection.y)}) to (${Math.round(selection.x + selection.width)}, ${Math.round(selection.y + selection.height)}). ` : '';
+
+        try {
+            const result = await smartSelection({
+                prompt: `${selectionPrompt}${prompt}`,
+                photoDataUri: imageUrl
+            });
+
+            if (result.media) {
+                const img = document.createElement('img');
+                img.src = result.media;
+                img.onload = () => {
+                    const newLayer: Layer = {
+                        id: Date.now(),
+                        name: `Layer ${layers.length + 1}`,
+                        visible: true,
+                        locked: false,
+                        opacity: 100,
+                        blendMode: 'Normal',
+                        type: 'image',
+                        canvasDataUrl: result.media, // Store as data URL
+                        x: selection?.x ?? 0,
+                        y: selection?.y ?? 0
+                    };
+                    _setLayers(prev => [...prev, newLayer]);
+                    setActiveLayer(newLayer.id);
+                    recordHistory();
+                    toast({
+                        title: 'Selection Complete!',
+                        description: 'The selected subject has been added as a new layer.',
+                    });
+                };
+            }
+        } catch (error) {
+            console.error("Error during AI smart selection:", error);
+            toast({ variant: 'destructive', title: 'AI Action Failed', description: 'Could not process the smart selection.' });
+        } finally {
+            setLoading(false);
+            setLoadingMessage(null);
+            setSelectionRect(null);
         }
-      } catch (error) {
-        console.error("Error during AI smart selection:", error);
-        toast({
-          variant: 'destructive',
-          title: 'AI Action Failed',
-          description: 'Could not process the smart selection.',
-        });
-      } finally {
-        setLoading(false);
-        setLoadingMessage(null);
-      }
     };
     
     const handleApplyCrop = () => {
@@ -534,9 +525,28 @@ export default function ImageEditorPage() {
             const newCanvasDimensions = { width: cropWidth, height: cropHeight };
             _setCanvasDimensions(newCanvasDimensions);
             setImageDimensions(newCanvasDimensions);
+            
+            // Also crop all drawing layers
+            const newLayers = layers.map(layer => {
+                if (layer.type === 'drawing' && layer.canvasDataUrl) {
+                    const layerImg = document.createElement('img');
+                    layerImg.src = layer.canvasDataUrl;
+                    const layerCanvas = document.createElement('canvas');
+                    const layerCtx = layerCanvas.getContext('2d');
+                    if (layerCtx) {
+                        layerCanvas.width = cropWidth;
+                        layerCanvas.height = cropHeight;
+                        layerCtx.drawImage(layerImg, cropX - layer.x, cropY - layer.y, cropWidth, cropHeight, 0, 0, cropWidth, cropHeight);
+                        return { ...layer, canvasDataUrl: layerCanvas.toDataURL('image/png'), x: 0, y: 0 };
+                    }
+                }
+                return { ...layer, x: layer.x - cropX, y: layer.y - cropY };
+            });
+            _setLayers(newLayers);
+            
+            _setTextElements(prev => prev.map(el => ({ ...el, x: el.x - selectionRect.x, y: el.y - selectionRect.y })));
 
-            const currentState = { imageUrl: croppedImageUrl, textElements, layers, adjustments, canvasDimensions: newCanvasDimensions, drawingCanvasDataUrl: drawingCanvasRef.current?.toDataURL() ?? null };
-            pushToHistory(currentState);
+            recordHistory();
 
             setSelectionRect(null);
             toast({ title: 'Image Cropped', description: 'The image has been successfully cropped.' });
@@ -547,22 +557,125 @@ export default function ImageEditorPage() {
         setSelectionRect(null);
     };
 
-    const handleCanvasClick = (e: ReactMouseEvent<HTMLDivElement>) => {
-      if (activeTool !== 'Paint Bucket' || !imageUrl) return;
+    const floodFill = (ctx: CanvasRenderingContext2D, startX: number, startY: number, fillColor: string) => {
+        const startPos = { x: startX, y: startY };
+        const pixelData = ctx.getImageData(0, 0, ctx.canvas.width, ctx.canvas.height);
+        const targetColor = getPixel(pixelData, startPos.x, startPos.y);
     
-      const rect = canvasRef.current?.getBoundingClientRect();
-      if (!rect) return;
-      
-      const x = Math.round((e.clientX - rect.left) / zoom);
-      const y = Math.round((e.clientY - rect.top) / zoom);
-      
-      const prompt = `Using the paint bucket tool, fill the area at coordinates (${x}, ${y}) with the color ${brushColor}.`;
-      runAiImageAction(prompt, "AI is filling the area...");
+        if (areColorsEqual(targetColor, hexToRgba(fillColor))) return;
+    
+        const q = [startPos];
+        
+        while (q.length > 0) {
+            const { x, y } = q.shift()!;
+            const currentColor = getPixel(pixelData, x, y);
+            if (areColorsEqual(currentColor, targetColor)) {
+                setPixel(pixelData, x, y, hexToRgba(fillColor));
+                if (x > 0) q.push({ x: x - 1, y });
+                if (x < ctx.canvas.width - 1) q.push({ x: x + 1, y });
+                if (y > 0) q.push({ x, y: y - 1 });
+                if (y < ctx.canvas.height - 1) q.push({ x, y: y + 1 });
+            }
+        }
+        ctx.putImageData(pixelData, 0, 0);
+    }
+    
+    const getPixel = (pixelData: ImageData, x: number, y: number) => {
+        if (x < 0 || y < 0 || x >= pixelData.width || y >= pixelData.height) {
+            return [-1, -1, -1, -1]; // invalid color
+        } else {
+            const offset = (y * pixelData.width + x) * 4;
+            return [
+                pixelData.data[offset + 0],
+                pixelData.data[offset + 1],
+                pixelData.data[offset + 2],
+                pixelData.data[offset + 3],
+            ];
+        }
+    };
+    
+    const setPixel = (pixelData: ImageData, x: number, y: number, color: number[]) => {
+        const offset = (y * pixelData.width + x) * 4;
+        pixelData.data[offset + 0] = color[0];
+        pixelData.data[offset + 1] = color[1];
+        pixelData.data[offset + 2] = color[2];
+        pixelData.data[offset + 3] = color[3];
+    };
+
+    const areColorsEqual = (color1: number[], color2: number[]) => {
+        return color1[0] === color2[0] && color1[1] === color2[1] && color1[2] === color2[2] && color1[3] === color2[3];
+    }
+    
+    const hexToRgba = (hex: string): number[] => {
+        let r = 0, g = 0, b = 0;
+        if (hex.length === 4) {
+          r = parseInt(hex[1] + hex[1], 16);
+          g = parseInt(hex[2] + hex[2], 16);
+          b = parseInt(hex[3] + hex[3], 16);
+        } else if (hex.length === 7) {
+          r = parseInt(hex[1] + hex[2], 16);
+          g = parseInt(hex[3] + hex[4], 16);
+          b = parseInt(hex[5] + hex[6], 16);
+        }
+        return [r, g, b, 255];
+      };
+
+    const handleCanvasClick = (e: ReactMouseEvent<HTMLDivElement>) => {
+        const rect = canvasRef.current?.getBoundingClientRect();
+        if (!rect) return;
+        const x = Math.round((e.clientX - rect.left) / zoom);
+        const y = Math.round((e.clientY - rect.top) / zoom);
+    
+        if (activeTool === 'Paint Bucket') {
+            const layer = layers.find(l => l.id === activeLayer);
+            if (!layer || layer.type !== 'drawing') {
+                toast({ variant: 'destructive', title: 'Select a drawing layer', description: 'Paint bucket only works on drawing layers.'});
+                return;
+            }
+
+            const tempCanvas = document.createElement('canvas');
+            tempCanvas.width = canvasDimensions.width;
+            tempCanvas.height = canvasDimensions.height;
+            const ctx = tempCanvas.getContext('2d');
+            if (ctx && layer.canvasDataUrl) {
+                const img = document.createElement('img');
+                img.src = layer.canvasDataUrl;
+                img.onload = () => {
+                    ctx.drawImage(img, 0, 0);
+                    floodFill(ctx, x, y, brushColor);
+                    const newLayers = layers.map(l => l.id === activeLayer ? { ...l, canvasDataUrl: tempCanvas.toDataURL() } : l);
+                    _setLayers(newLayers);
+                    recordHistory();
+                }
+            } else if (ctx) {
+                floodFill(ctx, x, y, brushColor);
+                const newLayers = layers.map(l => l.id === activeLayer ? { ...l, canvasDataUrl: tempCanvas.toDataURL() } : l);
+                _setLayers(newLayers);
+                recordHistory();
+            }
+        } else if (activeTool === 'Color Picker') {
+            const mainImageCanvas = document.createElement('canvas');
+            mainImageCanvas.width = canvasDimensions.width;
+            mainImageCanvas.height = canvasDimensions.height;
+            const ctx = mainImageCanvas.getContext('2d', { willReadFrequently: true });
+            if (ctx && imageUrl) {
+                const img = document.createElement('img');
+                img.src = imageUrl;
+                img.onload = () => {
+                    ctx.drawImage(img, 0, 0, canvasDimensions.width, canvasDimensions.height);
+                    const pixel = ctx.getImageData(x, y, 1, 1).data;
+                    const hex = `#${("000000" + ((pixel[0] << 16) | (pixel[1] << 8) | pixel[2]).toString(16)).slice(-6)}`;
+                    setBrushColor(hex);
+                    setActiveTool('Brush');
+                    toast({title: 'Color Picked!', description: `Brush color set to ${hex}`});
+                }
+            }
+        }
     };
 
     const handleMouseDown = (e: ReactMouseEvent<HTMLDivElement>) => {
       if (!canvasRef.current) return;
-      if (activeTool === 'Crop' && selectionRect) return; // Don't start new selection if crop is pending
+      if (activeTool === 'Crop' && selectionRect) return;
       const rect = canvasRef.current.getBoundingClientRect();
       const x = (e.clientX - rect.left) / zoom;
       const y = (e.clientY - rect.top) / zoom;
@@ -572,7 +685,30 @@ export default function ImageEditorPage() {
       if (['Auto cut', 'Crop'].includes(activeTool)) {
           setIsSelecting(true);
           setSelectionRect({ x, y, width: 0, height: 0 });
-      } else if (['Brush', 'Pencil', 'Eraser'].includes(activeTool)) {
+      } else if (['Brush', 'Pencil', 'Eraser', 'Rectangle Tool'].includes(activeTool)) {
+          let layer = layers.find(l => l.id === activeLayer);
+          if (!layer || (layer.type !== 'drawing' && !layer.locked)) {
+              const newLayerId = Date.now();
+              const newLayer: Layer = {
+                id: newLayerId,
+                name: `Drawing Layer ${layers.length}`,
+                visible: true,
+                locked: false,
+                opacity: 100,
+                blendMode: 'Normal',
+                type: 'drawing',
+                canvasDataUrl: null,
+                x: 0, y: 0
+              };
+              _setLayers(prev => [...prev, newLayer]);
+              setActiveLayer(newLayerId);
+              layer = newLayer;
+          }
+          if (layer.locked) {
+            toast({ variant: 'destructive', title: 'Layer Locked', description: 'Cannot draw on a locked layer.' });
+            return;
+          }
+          
           setIsDrawing(true);
           const ctx = drawingCanvasRef.current?.getContext('2d');
           if (ctx) {
@@ -580,11 +716,7 @@ export default function ImageEditorPage() {
             ctx.moveTo(x, y);
           }
       } else if (activeTool === 'Text') {
-          const textLayer = layers.find(l => l.id === activeLayer && l.type === 'text');
-          if (!textLayer || !textLayer.visible) {
-             toast({ variant: 'destructive', title: 'Text Layer Not Active', description: 'Please select a visible text layer to add text.' });
-             return;
-          }
+          handleAddLayer('text');
           _setTextElements(prev => prev.map(el => ({ ...el, isEditing: false })));
           const newTextElement: TextElement = {
               id: Date.now(),
@@ -592,15 +724,22 @@ export default function ImageEditorPage() {
               x: x,
               y: y,
               fontFamily: selectedFont,
-              color: foregroundColor,
-              fontSize: 24,
+              color: brushColor,
+              fontSize: fontSize,
               isEditing: true,
               layerId: activeLayer
           };
           const newTextElements = [..._textElements, newTextElement];
           _setTextElements(newTextElements);
-          const currentState = { imageUrl, textElements: newTextElements, layers, adjustments, canvasDimensions, drawingCanvasDataUrl: drawingCanvasRef.current?.toDataURL() ?? null };
-          pushToHistory(currentState);
+          recordHistory();
+      } else if (activeTool === 'Move') {
+          setIsMoving(true);
+          const layer = layers.find(l => l.id === activeLayer);
+          if (layer && !layer.locked) {
+            setMoveStart({ x: e.clientX, y: e.clientY, layerX: layer.x, layerY: layer.y });
+          } else {
+            toast({ variant: 'destructive', title: 'Layer Locked', description: 'Cannot move a locked layer.' });
+          }
       }
     };
 
@@ -623,7 +762,7 @@ export default function ImageEditorPage() {
                 ctx.lineTo(currentX, currentY);
                 if (activeTool === 'Eraser') {
                   ctx.globalCompositeOperation = 'destination-out';
-                  ctx.strokeStyle = "rgba(0,0,0,1)"; // Color doesn't matter for eraser, but needs to be opaque
+                  ctx.strokeStyle = "rgba(0,0,0,1)"; 
                 } else {
                   ctx.globalCompositeOperation = 'source-over';
                   ctx.strokeStyle = brushColor;
@@ -633,6 +772,10 @@ export default function ImageEditorPage() {
                 ctx.lineJoin = 'round';
                 ctx.stroke();
             }
+        } else if (isMoving && moveStart) {
+            const dx = (e.clientX - moveStart.x) / zoom;
+            const dy = (e.clientY - moveStart.y) / zoom;
+            _setLayers(layers.map(l => l.id === activeLayer ? { ...l, x: moveStart.layerX + dx, y: moveStart.layerY + dy } : l));
         }
     };
 
@@ -640,30 +783,52 @@ export default function ImageEditorPage() {
         if (isSelecting && selectionRect) {
             setIsSelecting(false);
             setStartPoint(null);
-            if (selectionRect.width > 5 || selectionRect.height > 5) {
-                if (activeTool === 'Auto cut') {
-                    const selectionPrompt = `The user selected a rectangular area from (${Math.round(selectionRect.x)}, ${Math.round(selectionRect.y)}) to (${Math.round(selectionRect.x + selectionRect.width)}, ${Math.round(selectionRect.y + selectionRect.height)}).`;
-                    runAiSmartSelection(`${selectionPrompt} Select the main subject within this area and make the background transparent.`);
-                    setSelectionRect(null);
-                }
+            if (activeTool === 'Auto cut') {
+                runAiSmartSelection('Select the main subject within this area and make the background transparent.', selectionRect);
             }
             if (activeTool !== 'Crop') {
                 setTimeout(() => setSelectionRect(null), 200);
             }
-        } else if (isDrawing && ['Brush', 'Pencil', 'Eraser'].includes(activeTool)) {
+        } else if (isDrawing) {
             setIsDrawing(false);
             const ctx = drawingCanvasRef.current?.getContext('2d');
             if(ctx) {
                ctx.closePath();
+               if(activeTool === 'Rectangle Tool' && startPoint && currentMousePos) {
+                 ctx.fillStyle = brushColor;
+                 ctx.fillRect(startPoint.x, startPoint.y, currentMousePos.x - startPoint.x, currentMousePos.y - startPoint.y);
+               }
+
+               const activeLayerData = layers.find(l => l.id === activeLayer);
+               const compositeCanvas = document.createElement('canvas');
+               compositeCanvas.width = canvasDimensions.width;
+               compositeCanvas.height = canvasDimensions.height;
+               const compositeCtx = compositeCanvas.getContext('2d');
+               
+               if(compositeCtx) {
+                   if(activeLayerData?.canvasDataUrl) {
+                       const img = new window.Image();
+                       img.src = activeLayerData.canvasDataUrl;
+                       img.onload = () => {
+                           compositeCtx.drawImage(img, 0, 0);
+                           compositeCtx.drawImage(drawingCanvasRef.current!, 0, 0);
+                           const newLayers = layers.map(l => l.id === activeLayer ? {...l, canvasDataUrl: compositeCanvas.toDataURL()} : l);
+                           _setLayers(newLayers);
+                           ctx.clearRect(0,0, canvasDimensions.width, canvasDimensions.height);
+                           recordHistory();
+                       }
+                   } else {
+                       compositeCtx.drawImage(drawingCanvasRef.current!, 0, 0);
+                       const newLayers = layers.map(l => l.id === activeLayer ? {...l, canvasDataUrl: compositeCanvas.toDataURL()} : l);
+                       _setLayers(newLayers);
+                       ctx.clearRect(0,0, canvasDimensions.width, canvasDimensions.height);
+                       recordHistory();
+                   }
+               }
             }
-            recordHistory();
-        }
-    };
-    
-    const handleMouseUpWithHistory = () => {
-        handleMouseUp();
-        const movedText = false;
-        if (movedText) {
+        } else if (isMoving) {
+            setIsMoving(false);
+            setMoveStart(null);
             recordHistory();
         }
     };
@@ -700,25 +865,28 @@ export default function ImageEditorPage() {
   };
 
   const handleTextBlur = (id: number) => {
-    let textChanged = false;
-    let finalElements: (TextElement | null)[] = [];
-    _setTextElements(prev => {
-        finalElements = prev.map(el => {
-          if (el.id === id) {
-            textChanged = true;
-            return el.content.trim() === '' ? null : { ...el, isEditing: false };
-          }
-          return el;
-        });
-        return finalElements.filter((el): el is TextElement => el !== null);
-    });
-    
-    if (textChanged) {
-        const newTextElements = finalElements.filter((el): el is TextElement => el !== null);
-        const currentState = { imageUrl, textElements: newTextElements, layers, adjustments, canvasDimensions, drawingCanvasDataUrl: drawingCanvasRef.current?.toDataURL() ?? null };
-        pushToHistory(currentState);
-    }
+    _setTextElements(prev => prev.map(el => el.id === id ? { ...el, isEditing: false } : el));
+    recordHistory();
   };
+
+  const handleTextPropertyChange = (prop: 'fontFamily' | 'fontSize' | 'color', value: string | number) => {
+      const activeTextLayer = layers.find(l => l.id === activeLayer && l.type === 'text');
+      if (activeTextLayer) {
+        _setTextElements(prev => prev.map(el => {
+            if (el.layerId === activeLayer) {
+                return { ...el, [prop]: value };
+            }
+            return el;
+        }));
+        if(prop === 'fontFamily' && typeof value === 'string') setSelectedFont(value);
+        if(prop === 'fontSize' && typeof value === 'number') setFontSize(value);
+        if(prop === 'color' && typeof value === 'string') setBrushColor(value);
+        recordHistory();
+      } else {
+        toast({variant: 'destructive', title: "Select a text layer", description: "You can only change text properties for an active text layer."});
+      }
+  }
+
 
   const renderCanvasOverlays = () => {
       let strokeStyle = 'hsl(var(--primary))';
@@ -760,8 +928,7 @@ export default function ImageEditorPage() {
         const preset = socialMediaPresets[presetKey as keyof typeof socialMediaPresets];
         if (preset) {
             _setCanvasDimensions({ width: preset.width, height: preset.height });
-            const currentState = { imageUrl, textElements, layers, adjustments, canvasDimensions: { width: preset.width, height: preset.height }, drawingCanvasDataUrl: drawingCanvasRef.current?.toDataURL() ?? null };
-            pushToHistory(currentState);
+            recordHistory();
         }
     }
   };
@@ -781,8 +948,7 @@ export default function ImageEditorPage() {
         if (result.media) {
             _setImageUrl(result.media);
             _setCanvasDimensions({ width: imageDimensions.width, height: imageDimensions.height });
-            const currentState = { imageUrl: result.media, textElements, layers, adjustments, canvasDimensions: imageDimensions, drawingCanvasDataUrl: drawingCanvasRef.current?.toDataURL() ?? null };
-            pushToHistory(currentState);
+            recordHistory();
             toast({
                 title: 'Image Resized!',
                 description: 'The image has been resized successfully.',
@@ -803,9 +969,9 @@ export default function ImageEditorPage() {
 
   const handleZoom = (direction: 'in' | 'out') => {
     if (direction === 'in') {
-      setZoom(prev => Math.min(prev * 1.2, 5)); // max zoom 500%
+      setZoom(prev => Math.min(prev * 1.2, 5));
     } else {
-      setZoom(prev => Math.max(prev / 1.2, 0.1)); // min zoom 10%
+      setZoom(prev => Math.max(prev / 1.2, 0.1));
     }
   };
 
@@ -847,12 +1013,16 @@ export default function ImageEditorPage() {
             <CardContent className="p-4 space-y-4">
                 <div>
                   <Label>Font Family</Label>
-                   <Select value={selectedFont} onValueChange={setSelectedFont}>
+                   <Select value={selectedFont} onValueChange={(v) => handleTextPropertyChange('fontFamily', v)}>
                       <SelectTrigger><SelectValue placeholder="Select a font" style={{ fontFamily: selectedFont }}/></SelectTrigger>
                       <SelectContent>
                         {availableFonts.sort().map(font => ( <SelectItem key={font} value={font} style={{ fontFamily: font }}>{font}</SelectItem> ))}
                       </SelectContent>
                     </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label>Font Size ({fontSize}px)</Label>
+                  <Slider value={[fontSize]} onValueChange={(v) => handleTextPropertyChange('fontSize', v[0])} min={8} max={128} step={1} />
                 </div>
                 <div className="space-y-2">
                   <Label>Find New Font</Label>
@@ -863,8 +1033,8 @@ export default function ImageEditorPage() {
                 </div>
                  <div>
                     <Label>Color</Label>
-                    <div className="w-full h-10 rounded-md border border-input" style={{ backgroundColor: foregroundColor }} onClick={() => colorInputRef.current?.click()} />
-                    <input ref={colorInputRef} type="color" value={foregroundColor} onChange={(e) => setForegroundColor(e.target.value)} className="absolute invisible" />
+                    <div className="w-full h-10 rounded-md border border-input" style={{ backgroundColor: brushColor }} onClick={() => colorInputRef.current?.click()} />
+                    <input ref={colorInputRef} type="color" value={brushColor} onChange={(e) => handleTextPropertyChange('color', e.target.value)} className="absolute invisible" />
                   </div>
             </CardContent>
           </Card>
@@ -972,7 +1142,7 @@ export default function ImageEditorPage() {
                    </select>
                    <div className="flex items-center gap-2">
                       <Label htmlFor="opacity" className="text-sm">Opacity</Label>
-                      <Slider id="opacity" defaultValue={[layers.find(l => l.id === activeLayer)?.opacity ?? 100]} max={100} step={1} className="w-24" onValueChange={(value) => handleOpacityChange(activeLayer, value)} onValueCommit={() => recordHistory()} />
+                      <Slider id="opacity" value={[layers.find(l => l.id === activeLayer)?.opacity ?? 100]} max={100} step={1} className="w-24" onValueChange={(value) => handleOpacityChange(activeLayer, value)} onValueCommit={() => recordHistory()} />
                    </div>
                </div>
             </CardContent>
@@ -986,7 +1156,9 @@ export default function ImageEditorPage() {
                               {layer.visible ? <Eye className="h-4 w-4"/> : <EyeOff className="h-4 w-4 text-muted-foreground"/>}
                           </Button>
                           <div className="w-12 h-8 bg-muted rounded-sm border border-border relative overflow-hidden flex items-center justify-center">
-                              {imageUrl && (layer.type === 'image' || layer.name === 'Background') && ( <Image src={imageUrl} alt={layer.name} fill style={{objectFit: "cover"}} /> )}
+                              {layer.type === 'image' && imageUrl && layer.name === 'Background' && <Image src={imageUrl} alt={layer.name} fill style={{objectFit: "cover"}} />}
+                              {layer.type === 'image' && layer.canvasDataUrl && <Image src={layer.canvasDataUrl} alt={layer.name} fill style={{objectFit: "contain"}} />}
+                              {layer.type === 'drawing' && layer.canvasDataUrl && <Image src={layer.canvasDataUrl} alt={layer.name} fill style={{objectFit: "contain"}} />}
                               {layer.type === 'text' && <Type className="w-6 h-6 text-muted-foreground"/>}
                               {layer.type === 'adjustment' && <SlidersHorizontal className="w-6 h-6 text-muted-foreground"/>}
                           </div>
@@ -998,7 +1170,7 @@ export default function ImageEditorPage() {
             </CardContent>
              <Separator/>
               <div className="p-2 flex justify-around items-center">
-                  <Button variant="ghost" size="icon" title="New Layer"><PlusSquare/></Button>
+                  <Button variant="ghost" size="icon" title="New Layer" onClick={() => handleAddLayer('drawing')}><PlusSquare/></Button>
                   <Button variant="ghost" size="icon" title="Duplicate Layer"><Copy/></Button>
                   <Button variant="ghost" size="icon" title="Adjustments"><SlidersHorizontal/></Button>
                   <Button variant="ghost" size="icon" title="Delete Layer" className="hover:text-destructive"><Trash2/></Button>
@@ -1065,7 +1237,8 @@ export default function ImageEditorPage() {
                <MenubarMenu>
                 <MenubarTrigger><Layers className="mr-2"/>Layer</MenubarTrigger>
                  <MenubarContent>
-                  <MenubarItem>New Layer</MenubarItem>
+                  <MenubarItem onClick={() => handleAddLayer('drawing')}>New Drawing Layer</MenubarItem>
+                  <MenubarItem onClick={() => handleAddLayer('text')}>New Text Layer</MenubarItem>
                   <MenubarItem>Duplicate Layer</MenubarItem>
                   <MenubarSeparator />
                   <MenubarItem>Delete Layer</MenubarItem>
@@ -1080,7 +1253,7 @@ export default function ImageEditorPage() {
                   <MenubarItem disabled>Deselect <MenubarShortcut>Ctrl+D</MenubarShortcut></MenubarItem>
                   <MenubarItem disabled>Inverse <MenubarShortcut>Ctrl+Shift+I</MenubarShortcut></MenubarItem>
                   <MenubarSeparator/>
-                  <MenubarItem onClick={() => runAiSmartSelection('Select the main subject and make the background transparent.')}>Select Subject</MenubarItem>
+                  <MenubarItem onClick={() => runAiSmartSelection('Select the main subject and make the background transparent.', null)}>Select Subject</MenubarItem>
                   <MenubarItem disabled>Color Range</MenubarItem>
                 </MenubarContent>
               </MenubarMenu>
@@ -1146,25 +1319,33 @@ export default function ImageEditorPage() {
              <Button variant="ghost" size="icon" onClick={handleUndo} disabled={historyIndex <= 0} title="Undo (Ctrl+Z)"> <Undo2 className="w-5 h-5"/> </Button>
              <Button variant="ghost" size="icon" onClick={handleRedo} disabled={historyIndex >= history.length - 1} title="Redo (Ctrl+Y)"> <Redo2 className="w-5 h-5"/> </Button>
              <Separator className="my-2"/>
-             <div className="w-10 h-10 rounded-md border-2 cursor-pointer" style={{ backgroundColor: foregroundColor, borderColor: foregroundColor === '#1A1A1A' ? 'hsl(var(--border))' : 'transparent' }} onClick={() => colorInputRef.current?.click()} title="Set Foreground Color" />
+             <div className="w-10 h-10 rounded-md border-2 cursor-pointer" style={{ backgroundColor: brushColor, borderColor: brushColor === '#1A1A1A' ? 'hsl(var(--border))' : 'transparent' }} onClick={() => colorInputRef.current?.click()} title="Set Brush Color" />
           </div>
 
           <main className="flex-grow flex items-center justify-center bg-background/80 overflow-auto p-4">
-             <div ref={canvasRef} className={cn("relative bg-muted/20 shadow-lg bg-white origin-center", ['Brush', 'Pencil', 'Eraser', 'Paint Bucket'].includes(activeTool) ? 'cursor-crosshair' : (activeTool === 'Text' ? 'cursor-text' : 'cursor-default'))} onClick={handleCanvasClick} onMouseDown={handleMouseDown} onMouseMove={handleMouseMove} onMouseUp={handleMouseUpWithHistory} onMouseLeave={handleMouseUp} style={{ width: `${canvasDimensions.width}px`, height: `${canvasDimensions.height}px`, transform: `scale(${zoom})` }}>
-                {imageUrl && (
-                  <Image
-                    src={imageUrl}
-                    alt="Editing Canvas"
-                    fill
-                    className="object-contain pointer-events-none"
-                    style={{
-                      filter: `brightness(${adjustments.brightness}%) contrast(${adjustments.contrast}%) saturate(${adjustments.saturation}%) hue-rotate(${adjustments.hue}deg)`,
-                      // Note: CSS `filter` lightness is complex to map from a -100 to 100 range.
-                      // A more complex solution with color matrix might be needed for perfect lightness.
-                    }}
-                  />
-                )}
-                {!imageUrl && <div className="w-full h-full bg-white"/>}
+             <div ref={canvasRef} className={cn("relative bg-muted/20 shadow-lg bg-white origin-center", ['Brush', 'Pencil', 'Eraser', 'Paint Bucket', 'Rectangle Tool', 'Color Picker'].includes(activeTool) ? 'cursor-crosshair' : (activeTool === 'Text' ? 'cursor-text' : (activeTool === 'Move' ? 'cursor-move' : 'cursor-default')))} onClick={handleCanvasClick} onMouseDown={handleMouseDown} onMouseMove={handleMouseMove} onMouseUp={handleMouseUp} onMouseLeave={handleMouseUp} style={{ width: `${canvasDimensions.width}px`, height: `${canvasDimensions.height}px`, transform: `scale(${zoom})` }}>
+                
+                {layers.filter(l => l.visible).map(layer => {
+                    const style: React.CSSProperties = {
+                        position: 'absolute',
+                        left: layer.x,
+                        top: layer.y,
+                        width: '100%',
+                        height: '100%',
+                        opacity: layer.opacity / 100,
+                        pointerEvents: 'none',
+                    };
+
+                    if(layer.type === 'image') {
+                        const src = layer.name === 'Background' ? imageUrl : layer.canvasDataUrl;
+                        if (!src) return null;
+                        return <Image key={layer.id} src={src} alt={layer.name} fill style={{...style, objectFit: 'contain'}} />;
+                    }
+                    if(layer.type === 'drawing' && layer.canvasDataUrl) {
+                        return <Image key={layer.id} src={layer.canvasDataUrl} alt={layer.name} fill style={style} />;
+                    }
+                    return null;
+                })}
 
                 <canvas 
                     ref={drawingCanvasRef}
@@ -1178,10 +1359,24 @@ export default function ImageEditorPage() {
                  {textElements.map((el) => {
                   const layer = layers.find(l => l.id === el.layerId);
                   if (!layer || !layer.visible) return null;
+                  
+                  const textStyle: React.CSSProperties = {
+                    position: 'absolute',
+                    left: `${layer.x + el.x}px`,
+                    top: `${layer.y + el.y}px`,
+                    fontFamily: el.fontFamily,
+                    color: el.color,
+                    fontSize: `${el.fontSize}px`,
+                    whiteSpace: 'pre-wrap',
+                    zIndex: 10,
+                    opacity: layer.opacity / 100,
+                    cursor: activeTool === 'Move' ? 'move' : 'default'
+                  };
+
                   return el.isEditing ? (
-                      <textarea key={el.id} value={el.content} onChange={(e) => handleTextChange(el.id, e.target.value)} onBlur={() => handleTextBlur(el.id)} autoFocus style={{ position: 'absolute', left: `${el.x}px`, top: `${el.y}px`, fontFamily: el.fontFamily, color: el.color, fontSize: `${el.fontSize}px`, background: 'transparent', border: '1px dashed #ccc', outline: 'none', resize: 'none', width: 'auto', height: 'auto', minWidth: '100px', lineHeight: 1.2, zIndex: 10, }} />
+                      <textarea key={el.id} value={el.content} onChange={(e) => handleTextChange(el.id, e.target.value)} onBlur={() => handleTextBlur(el.id)} autoFocus style={{...textStyle, background: 'transparent', border: '1px dashed #ccc', outline: 'none', resize: 'none', width: 'auto', height: 'auto', minWidth: '100px', lineHeight: 1.2 }} />
                   ) : (
-                      <div key={el.id} style={{ position: 'absolute', left: `${el.x}px`, top: `${el.y}px`, fontFamily: el.fontFamily, color: el.color, fontSize: `${el.fontSize}px`, cursor: 'move', whiteSpace: 'pre-wrap', zIndex: 10, }} onDoubleClick={() => { _setTextElements(prev => prev.map(textEl => textEl.id === el.id ? { ...textEl, isEditing: true } : textEl)) }}>
+                      <div key={el.id} style={textStyle} onDoubleClick={() => { _setTextElements(prev => prev.map(textEl => textEl.id === el.id ? { ...textEl, isEditing: true } : textEl)) }}>
                           {el.content}
                       </div>
                   )
@@ -1203,3 +1398,5 @@ export default function ImageEditorPage() {
     </div>
   );
 }
+
+    
