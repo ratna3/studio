@@ -22,6 +22,7 @@ import {
   Download,
   SlidersHorizontal,
   Waves,
+  Music4
 } from 'lucide-react';
 import {useToast} from '@/hooks/use-toast';
 import { musicGeneration } from '@/ai/flows/music-generation';
@@ -29,6 +30,8 @@ import { cn } from '@/lib/utils';
 import { Slider } from '@/components/ui/slider';
 import { SnakeLoader } from '@/components/common/SnakeLoader';
 import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { autotuneClip } from '@/ai/flows/autotune';
 
 interface Clip {
   id: string;
@@ -48,13 +51,8 @@ interface Track {
   isSolo: boolean;
 }
 
-const eqBands = [
-    { freq: 60, label: "60Hz" },
-    { freq: 310, label: "310Hz" },
-    { freq: 1000, label: "1kHz" },
-    { freq: 6000, label: "6kHz" },
-    { freq: 16000, label: "16kHz" }
-  ];
+const musicalKeys = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+const musicalScales = ['Major', 'Minor', 'Dorian', 'Phrygian', 'Lydian', 'Mixolydian', 'Locrian'];
 
 export default function MusicDonPage() {
   const [prompt, setPrompt] = useState('');
@@ -79,6 +77,7 @@ export default function MusicDonPage() {
     },
   ]);
   const [activeTrackId, setActiveTrackId] = useState(1);
+  const [selectedClipId, setSelectedClipId] = useState<string | null>(null);
   const [isRecording, setIsRecording] = useState(false);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
@@ -100,6 +99,9 @@ export default function MusicDonPage() {
   const playbackStartTimeRef = useRef(0);
   const pauseTimeRef = useRef(0);
   const visualizerCanvasRef = useRef<HTMLCanvasElement>(null);
+
+  const [autotuneKey, setAutotuneKey] = useState('C');
+  const [autotuneScale, setAutotuneScale] = useState('Major');
 
 
   useEffect(() => {
@@ -149,16 +151,19 @@ export default function MusicDonPage() {
         const accentColorStr = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
 
         const parseHsl = (hslStr: string) => {
-          const [h, s, l] = hslStr.replace(/%/g, '').split(' ').map(parseFloat);
-          return {h, s, l};
+          const result = hslStr.match(/(\d+(\.\d+)?)/g);
+          if (result) {
+            return result.map(Number);
+          }
+          return [0, 0, 0];
         }
 
         const primaryColor = parseHsl(primaryColorStr);
         const accentColor = parseHsl(accentColorStr);
 
         const gradient = ctx.createLinearGradient(0, canvas.height, 0, canvas.height - barHeight / 2);
-        gradient.addColorStop(0, `hsl(${accentColor.h}, ${accentColor.s}%, ${accentColor.l}%)`);
-        gradient.addColorStop(1, `hsl(${primaryColor.h}, ${primaryColor.s}%, ${primaryColor.l}%)`);
+        gradient.addColorStop(0, `hsl(${accentColor[0]}, ${accentColor[1]}%, ${accentColor[2]}%)`);
+        gradient.addColorStop(1, `hsl(${primaryColor[0]}, ${primaryColor[1]}%, ${primaryColor[2]}%)`);
         
         ctx.fillStyle = gradient;
         ctx.fillRect(x, canvas.height - barHeight / 2, barWidth, barHeight / 2);
@@ -181,7 +186,7 @@ export default function MusicDonPage() {
     }
   };
 
-  const addClipToTrack = async (clipData: Omit<Clip, 'id' | 'buffer' | 'end'>) => {
+  const addClipToTrack = async (clipData: Omit<Clip, 'id' | 'buffer' | 'end'>, trackId: number) => {
     const audioBuffer = await loadAudioToBuffer(clipData.url);
     if (!audioBuffer) return;
     
@@ -193,7 +198,7 @@ export default function MusicDonPage() {
     };
     
     setTracks(prevTracks => prevTracks.map(track => {
-        if(track.id === activeTrackId) {
+        if(track.id === trackId) {
             return { ...track, clips: [...track.clips, newClip]};
         }
         return track;
@@ -220,7 +225,7 @@ export default function MusicDonPage() {
           prompt: prompt,
           name: prompt,
           start: 0,
-        });
+        }, activeTrackId);
 
         toast({
           title: 'Audio Generated!',
@@ -263,7 +268,7 @@ export default function MusicDonPage() {
             url: audioUrl,
             name: `Recording ${new Date().toLocaleTimeString()}`,
             start: 0,
-          });
+          }, activeTrackId);
           
           stream.getTracks().forEach(track => track.stop());
         };
@@ -295,7 +300,7 @@ export default function MusicDonPage() {
             url: url,
             name: file.name,
             start: 0,
-        });
+        }, activeTrackId);
         toast({ title: "File Uploaded", description: `${file.name} has been added to the timeline.`});
     }
   }
@@ -556,6 +561,65 @@ export default function MusicDonPage() {
     return `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}:${milliseconds.toString().padStart(3, '0')}`;
   }
 
+  const handleApplyAutotune = async () => {
+    if (!selectedClipId) {
+      toast({ variant: 'destructive', title: 'No clip selected', description: 'Please select a clip to autotune.' });
+      return;
+    }
+
+    let trackOfClip: Track | undefined;
+    let clipToTune: Clip | undefined;
+
+    for (const track of tracks) {
+        const foundClip = track.clips.find(c => c.id === selectedClipId);
+        if (foundClip) {
+            trackOfClip = track;
+            clipToTune = foundClip;
+            break;
+        }
+    }
+
+    if (!clipToTune || !trackOfClip) return;
+
+    setLoading(true);
+    toast({ title: 'Applying AI Auto-Tune...', description: 'This may take a moment.' });
+
+    try {
+        const result = await autotuneClip({
+            audioDataUri: clipToTune.url,
+            key: autotuneKey,
+            scale: autotuneScale,
+        });
+
+        if (result.media) {
+            const newBuffer = await loadAudioToBuffer(result.media);
+            if (!newBuffer) throw new Error("Failed to load tuned audio");
+
+            const newClip: Clip = {
+                ...clipToTune,
+                url: result.media,
+                buffer: newBuffer,
+                name: `${clipToTune.name} (Tuned)`,
+            };
+
+            setTracks(prevTracks => prevTracks.map(t => {
+                if (t.id === trackOfClip!.id) {
+                    return { ...t, clips: t.clips.map(c => c.id === selectedClipId ? newClip : c) };
+                }
+                return t;
+            }));
+
+            toast({ title: 'Auto-Tune Applied!', description: `Clip has been tuned to ${autotuneKey} ${autotuneScale}.` });
+        }
+    } catch (e) {
+        console.error("Failed to apply autotune", e);
+        toast({ variant: 'destructive', title: 'Auto-Tune Failed', description: 'Could not process the audio clip.' });
+    } finally {
+        setLoading(false);
+    }
+  };
+
+
   return (
     <div className="flex flex-col min-h-screen bg-background text-foreground">
       <Header />
@@ -628,11 +692,12 @@ export default function MusicDonPage() {
                       {track.clips.map(clip => (
                         <div 
                            key={clip.id}
-                           className="absolute h-full bg-primary/50 border border-primary rounded-md p-2 overflow-hidden flex items-center group"
+                           className={cn("absolute h-full bg-primary/50 border border-primary rounded-md p-2 overflow-hidden flex items-center group cursor-pointer", selectedClipId === clip.id && "ring-2 ring-accent")}
                            style={{
                               left: `${clip.start * pixelsPerSecond}px`,
                               width: `${(clip.end - clip.start) * pixelsPerSecond}px`
                            }}
+                           onClick={(e) => {e.stopPropagation(); setSelectedClipId(clip.id)}}
                         >
                             <div 
                                 onMouseDown={(e) => handleTrimMouseDown(e, clip.id, 'start')}
@@ -652,14 +717,47 @@ export default function MusicDonPage() {
           </Card>
         </div>
 
-        <Card className="bg-card/80">
-           <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-lg"><Waves/> Audio Visualizer</CardTitle>
-           </CardHeader>
-          <CardContent className="p-4 flex justify-center items-center h-48">
-            <canvas ref={visualizerCanvasRef} width="600" height="150" />
-          </CardContent>
-        </Card>
+        <div className="grid grid-cols-2 gap-4">
+            <Card className="bg-card/80">
+                <CardHeader>
+                    <CardTitle className="flex items-center gap-2 text-lg"><Music4 /> AI Auto-Tune</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                    <div className="grid grid-cols-2 gap-4">
+                        <div>
+                            <Label>Key</Label>
+                             <Select value={autotuneKey} onValueChange={setAutotuneKey}>
+                                <SelectTrigger><SelectValue/></SelectTrigger>
+                                <SelectContent>
+                                    {musicalKeys.map(k => <SelectItem key={k} value={k}>{k}</SelectItem>)}
+                                </SelectContent>
+                            </Select>
+                        </div>
+                        <div>
+                            <Label>Scale</Label>
+                            <Select value={autotuneScale} onValueChange={setAutotuneScale}>
+                                <SelectTrigger><SelectValue/></SelectTrigger>
+                                <SelectContent>
+                                    {musicalScales.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+                                </SelectContent>
+                            </Select>
+                        </div>
+                    </div>
+                    <Button className="w-full" onClick={handleApplyAutotune} disabled={!selectedClipId || loading}>
+                        {loading ? <SnakeLoader/> : 'Apply to Selected Clip'}
+                    </Button>
+                    <p className="text-xs text-muted-foreground text-center">Select a clip on the timeline to apply AI-powered pitch correction.</p>
+                </CardContent>
+            </Card>
+            <Card className="bg-card/80">
+               <CardHeader>
+                  <CardTitle className="flex items-center gap-2 text-lg"><Waves/> Audio Visualizer</CardTitle>
+               </CardHeader>
+              <CardContent className="p-4 flex justify-center items-center h-48">
+                <canvas ref={visualizerCanvasRef} width="600" height="150" />
+              </CardContent>
+            </Card>
+        </div>
       </main>
       <Footer />
     </div>
