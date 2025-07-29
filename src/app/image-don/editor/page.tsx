@@ -1,3 +1,4 @@
+
 // src/app/image-don/editor/page.tsx
 'use client'
 
@@ -62,7 +63,8 @@ import {
   GitBranch,
   Squirrel,
   Search,
-  Palette
+  Palette,
+  X
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import Image from 'next/image';
@@ -146,16 +148,35 @@ interface TextElement {
   layerId: number;
 }
 
+interface ImageAdjustments {
+    brightness: number;
+    contrast: number;
+    hue: number;
+    saturation: number;
+    lightness: number;
+}
+
+const defaultAdjustments: ImageAdjustments = {
+    brightness: 100,
+    contrast: 100,
+    hue: 0,
+    saturation: 100,
+    lightness: 0,
+};
+
 interface EditorState {
   imageUrl: string | null;
   textElements: TextElement[];
   layers: Layer[];
+  adjustments: ImageAdjustments;
 }
 
 type Point = { x: number; y: number };
+type ActivePanel = 'layers' | 'text' | 'brightness-contrast' | 'hue-saturation';
 
 export default function ImageEditorPage() {
     const [activeTool, setActiveTool] = useState('Move');
+    const [activePanel, setActivePanel] = useState<ActivePanel>('layers');
     const [activeLayer, setActiveLayer] = useState(4);
     const [isSelecting, setIsSelecting] = useState(false);
     const [selectionRect, setSelectionRect] = useState<Point & { width: number; height: number } | null>(null);
@@ -180,11 +201,12 @@ export default function ImageEditorPage() {
     const [_imageUrl, _setImageUrl] = useState<string | null>(null);
     const [_textElements, _setTextElements] = useState<TextElement[]>([]);
     const [_layers, _setLayers] = useState(initialLayers);
-    
+    const [_adjustments, _setAdjustments] = useState<ImageAdjustments>(defaultAdjustments);
+
     const imageUrl = _imageUrl;
     const textElements = _textElements;
     const layers = _layers;
-
+    const adjustments = _adjustments;
 
     const pushToHistory = useCallback((newState: EditorState) => {
       const newHistory = history.slice(0, historyIndex + 1);
@@ -198,14 +220,16 @@ export default function ImageEditorPage() {
             imageUrl,
             textElements,
             layers,
+            adjustments
         };
         pushToHistory(currentState);
-    }, [pushToHistory, imageUrl, textElements, layers]);
+    }, [pushToHistory, imageUrl, textElements, layers, adjustments]);
 
     const restoreState = useCallback((state: EditorState) => {
         _setImageUrl(state.imageUrl);
         _setTextElements(state.textElements);
         _setLayers(state.layers);
+        _setAdjustments(state.adjustments);
     }, []);
 
     const handleUndo = useCallback(() => {
@@ -251,13 +275,20 @@ export default function ImageEditorPage() {
         return () => window.removeEventListener('keydown', handleKeyDown);
     }, [handleUndo, handleRedo, polygonPoints]);
 
+    useEffect(() => {
+        if (['Text', 'Rectangle Tool'].includes(activeTool)) {
+            setActivePanel('text');
+        } else {
+            setActivePanel('layers');
+        }
+    }, [activeTool]);
 
     const toggleLayerVisibility = (id: number) => {
       const newLayers = layers.map(layer => 
           layer.id === id ? { ...layer, visible: !layer.visible } : layer
       );
       _setLayers(newLayers);
-      const currentState = { imageUrl, textElements, layers: newLayers };
+      const currentState = { imageUrl, textElements, layers: newLayers, adjustments };
       pushToHistory(currentState);
     };
 
@@ -265,7 +296,6 @@ export default function ImageEditorPage() {
       _setLayers(layers.map(layer => 
           layer.id === id ? { ...layer, opacity: newOpacity[0] } : layer
       ));
-      // Debounce or record on value commit
     }
     
     const handleFileOpen = () => {
@@ -279,7 +309,7 @@ export default function ImageEditorPage() {
         reader.onload = (e) => {
           const newImageUrl = e.target?.result as string;
           _setImageUrl(newImageUrl);
-          const currentState = { imageUrl: newImageUrl, textElements, layers };
+          const currentState = { imageUrl: newImageUrl, textElements, layers, adjustments: defaultAdjustments };
           pushToHistory(currentState);
         };
         reader.readAsDataURL(file);
@@ -288,6 +318,7 @@ export default function ImageEditorPage() {
 
     const handleExport = () => {
       if (!imageUrl) return;
+      // This is a simplified export. A real implementation would need to merge layers onto a canvas.
       const link = document.createElement('a');
       link.href = imageUrl;
       link.download = 'edited-image.png';
@@ -295,14 +326,6 @@ export default function ImageEditorPage() {
       link.click();
       document.body.removeChild(link);
     };
-
-    const handleSelectSubject = () => {
-      setActiveTool('Marquee');
-      toast({
-        title: "Select Subject Active",
-        description: "Draw a rectangle around the subject you want to select.",
-      });
-    }
 
     const runAiImageAction = async (prompt: string, loadingMessage: string) => {
       if (!imageUrl) {
@@ -319,7 +342,7 @@ export default function ImageEditorPage() {
 
         if (result.media) {
           _setImageUrl(result.media);
-          const currentState = { imageUrl: result.media, textElements, layers };
+          const currentState = { imageUrl: result.media, textElements, layers, adjustments };
           pushToHistory(currentState);
           toast({
             title: 'Action Complete!',
@@ -354,7 +377,7 @@ export default function ImageEditorPage() {
 
         if (result.media) {
           _setImageUrl(result.media);
-          const currentState = { imageUrl: result.media, textElements, layers };
+          const currentState = { imageUrl: result.media, textElements, layers, adjustments };
           pushToHistory(currentState);
           toast({
             title: 'Action Complete!',
@@ -405,10 +428,7 @@ export default function ImageEditorPage() {
              toast({ variant: 'destructive', title: 'Text Layer Not Active', description: 'Please select a visible text layer to add text.' });
              return;
           }
-          // De-select any currently editing text fields
           _setTextElements(prev => prev.map(el => ({ ...el, isEditing: false })));
-
-          // Add a new text element
           const newTextElement: TextElement = {
               id: Date.now(),
               content: 'Your Text Here',
@@ -416,13 +436,13 @@ export default function ImageEditorPage() {
               y: y,
               fontFamily: selectedFont,
               color: foregroundColor,
-              fontSize: 24, // Example font size
+              fontSize: 24,
               isEditing: true,
               layerId: activeLayer
           };
           const newTextElements = [..._textElements, newTextElement];
           _setTextElements(newTextElements);
-          const currentState = { imageUrl, textElements: newTextElements, layers };
+          const currentState = { imageUrl, textElements: newTextElements, layers, adjustments };
           pushToHistory(currentState);
       }
     };
@@ -434,13 +454,11 @@ export default function ImageEditorPage() {
         const currentY = e.clientY - rect.top;
         setCurrentMousePos({ x: currentX, y: currentY });
 
-
         if (isSelecting && startPoint) {
             const x = Math.min(startPoint.x, currentX);
             const y = Math.min(startPoint.y, currentY);
             const width = Math.abs(currentX - startPoint.x);
             const height = Math.abs(currentY - startPoint.y);
-
             setSelectionRect({ x, y, width, height });
         }
     };
@@ -449,10 +467,8 @@ export default function ImageEditorPage() {
         if (isSelecting && selectionRect) {
           setIsSelecting(false);
           setStartPoint(null);
-
           if (selectionRect.width > 5 || selectionRect.height > 5) {
             const selectionPrompt = `The user selected a rectangular area from (${Math.round(selectionRect.x)}, ${Math.round(selectionRect.y)}) to (${Math.round(selectionRect.x + selectionRect.width)}, ${Math.round(selectionRect.y + selectionRect.height)}).`;
-            
             if (activeTool === 'Crop') {
               runAiSmartSelection(`${selectionPrompt} Crop the image to this selection. Discard everything outside of this area.`);
             } else if (activeTool === 'Marquee') {
@@ -467,12 +483,9 @@ export default function ImageEditorPage() {
     
     const handleMouseUpWithHistory = () => {
         handleMouseUp();
-        // For tools that modify state on mouseUp, record history here.
-        // e.g., if moving a text element was implemented.
-        const movedText = false; // Replace with actual logic
+        const movedText = false;
         if (movedText) {
-            const currentState = { imageUrl, textElements, layers };
-            pushToHistory(currentState);
+            recordHistory();
         }
     };
 
@@ -486,15 +499,11 @@ export default function ImageEditorPage() {
           const fontFace = new FontFace(result.fontFamily, `url(${result.url})`);
           await fontFace.load();
           document.fonts.add(fontFace);
-          
           if (!availableFonts.includes(result.fontFamily)) {
             setAvailableFonts(prev => [...prev, result.fontFamily].sort());
           }
           setSelectedFont(result.fontFamily);
-          toast({
-            title: "Font loaded!",
-            description: `${result.fontFamily} is now available.`
-          });
+          toast({ title: "Font loaded!", description: `${result.fontFamily} is now available.` });
         } else {
           toast({ variant: 'destructive', title: 'Font not found', description: 'Could not find an open-source version of this font.' });
         }
@@ -518,7 +527,6 @@ export default function ImageEditorPage() {
         finalElements = prev.map(el => {
           if (el.id === id) {
             textChanged = true;
-            // If content is empty, remove the element. Otherwise, just stop editing.
             return el.content.trim() === '' ? null : { ...el, isEditing: false };
           }
           return el;
@@ -528,211 +536,170 @@ export default function ImageEditorPage() {
     
     if (textChanged) {
         const newTextElements = finalElements.filter((el): el is TextElement => el !== null);
-        const currentState = { imageUrl, textElements: newTextElements, layers };
+        const currentState = { imageUrl, textElements: newTextElements, layers, adjustments };
         pushToHistory(currentState);
     }
   };
 
   const renderCanvasOverlays = () => {
       let strokeStyle = 'hsl(var(--primary))';
-      if (activeTool === 'Crop') {
-          strokeStyle = 'hsl(var(--accent))';
-      }
+      if (activeTool === 'Crop') { strokeStyle = 'hsl(var(--accent))'; }
 
       return (
         <svg className="absolute top-0 left-0 w-full h-full pointer-events-none z-10">
-          {/* Polygonal Lasso Tool */}
           {activeTool === 'Polygonal Lasso' && polygonPoints.length > 0 && (
             <>
-              {/* Draw existing polygon lines */}
-              <polyline
-                points={polygonPoints.map(p => `${p.x},${p.y}`).join(' ')}
-                fill="none"
-                stroke={strokeStyle}
-                strokeWidth="1"
-                strokeDasharray="4 2"
-              />
-              {/* Draw line to cursor */}
-              {currentMousePos && (
-                <line
-                  x1={polygonPoints[polygonPoints.length - 1].x}
-                  y1={polygonPoints[polygonPoints.length - 1].y}
-                  x2={currentMousePos.x}
-                  y2={currentMousePos.y}
-                  stroke={strokeStyle}
-                  strokeWidth="1"
-                  strokeDasharray="4 2"
-                />
-              )}
-               {/* Draw vertices */}
-               {polygonPoints.map((p, i) => (
-                    <circle key={i} cx={p.x} cy={p.y} r="3" fill={strokeStyle} />
-                ))}
+              <polyline points={polygonPoints.map(p => `${p.x},${p.y}`).join(' ')} fill="none" stroke={strokeStyle} strokeWidth="1" strokeDasharray="4 2" />
+              {currentMousePos && ( <line x1={polygonPoints[polygonPoints.length - 1].x} y1={polygonPoints[polygonPoints.length - 1].y} x2={currentMousePos.x} y2={currentMousePos.y} stroke={strokeStyle} strokeWidth="1" strokeDasharray="4 2" /> )}
+              {polygonPoints.map((p, i) => ( <circle key={i} cx={p.x} cy={p.y} r="3" fill={strokeStyle} /> ))}
             </>
           )}
-
-          {/* Marquee, Lasso, Crop Selection Tools */}
-          {selectionRect && (
-            <rect
-              x={selectionRect.x}
-              y={selectionRect.y}
-              width={selectionRect.width}
-              height={selectionRect.height}
-              fill="none"
-              stroke={strokeStyle}
-              strokeWidth="1"
-              strokeDasharray="4 2"
-            />
-          )}
+          {selectionRect && ( <rect x={selectionRect.x} y={selectionRect.y} width={selectionRect.width} height={selectionRect.height} fill="none" stroke={strokeStyle} strokeWidth="1" strokeDasharray="4 2" /> )}
         </svg>
       );
   };
-
+  
+  const handleAdjustmentChange = (key: keyof ImageAdjustments, value: number) => {
+    _setAdjustments(prev => ({...prev, [key]: value}));
+  }
 
   const renderRightPanel = () => {
-    const isTextOrShape = activeTool === 'Text' || activeTool === 'Rectangle Tool';
-
-    if (isTextOrShape) {
-      return (
-        <Card className="flex-grow rounded-none border-0 shadow-none">
-          <CardHeader className="p-4">
-            <CardTitle className="text-lg flex items-center gap-2">
-              {activeTool === 'Text' ? <Type /> : <CheckSquare />} {activeTool} Options
-            </CardTitle>
-          </CardHeader>
-          <Separator/>
-          <CardContent className="p-4 space-y-4">
-            {activeTool === 'Text' && (
-              <>
+    switch(activePanel) {
+      case 'text':
+        return (
+          <Card className="flex-grow rounded-none border-0 shadow-none">
+            <CardHeader className="p-4 flex flex-row items-center justify-between">
+              <CardTitle className="text-lg flex items-center gap-2">
+                <Type /> Text Options
+              </CardTitle>
+            </CardHeader>
+            <Separator/>
+            <CardContent className="p-4 space-y-4">
                 <div>
                   <Label>Font Family</Label>
                    <Select value={selectedFont} onValueChange={setSelectedFont}>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Select a font" style={{ fontFamily: selectedFont }}/>
-                      </SelectTrigger>
+                      <SelectTrigger><SelectValue placeholder="Select a font" style={{ fontFamily: selectedFont }}/></SelectTrigger>
                       <SelectContent>
-                        {availableFonts.sort().map(font => (
-                          <SelectItem key={font} value={font} style={{ fontFamily: font }}>
-                            {font}
-                          </SelectItem>
-                        ))}
+                        {availableFonts.sort().map(font => ( <SelectItem key={font} value={font} style={{ fontFamily: font }}>{font}</SelectItem> ))}
                       </SelectContent>
                     </Select>
                 </div>
                 <div className="space-y-2">
                   <Label>Find New Font</Label>
                   <div className="flex gap-2">
-                    <Input 
-                      placeholder="e.g., 'Roboto'" 
-                      value={fontSearchQuery}
-                      onChange={(e) => setFontSearchQuery(e.target.value)}
-                    />
+                    <Input placeholder="e.g., 'Roboto'" value={fontSearchQuery} onChange={(e) => setFontSearchQuery(e.target.value)} />
                     <Button size="icon" onClick={handleFontSearch} disabled={loading}><Search/></Button>
                   </div>
                 </div>
-              </>
-            )}
-             <div>
-                <Label>Color</Label>
-                <div 
-                  className="w-full h-10 rounded-md border border-input"
-                  style={{ backgroundColor: foregroundColor }}
-                  onClick={() => colorInputRef.current?.click()}
-                />
-                <input
-                    ref={colorInputRef}
-                    type="color"
-                    value={foregroundColor}
-                    onChange={(e) => setForegroundColor(e.target.value)}
-                    className="absolute invisible"
-                />
-              </div>
-          </CardContent>
-        </Card>
-      )
-    }
-
-    // Default to Layers Panel
-    return (
-      <Card className="flex-grow rounded-none border-0 shadow-none">
-        <CardHeader className="p-4">
-          <CardTitle className="text-lg flex items-center gap-2">
-            <Layers /> Layers
-          </CardTitle>
-        </CardHeader>
-        <Separator/>
-        <CardContent className="p-2 space-y-2">
-           <div className="flex items-center justify-between">
-               <select className="bg-input border-border rounded-md text-sm px-2 py-1">
-                  {blendModes.map(mode => <option key={mode} value={mode}>{mode}</option>)}
-               </select>
-               <div className="flex items-center gap-2">
-                  <Label htmlFor="opacity" className="text-sm">Opacity</Label>
-                  <Slider 
-                    id="opacity"
-                    defaultValue={[layers.find(l => l.id === activeLayer)?.opacity ?? 100]} 
-                    max={100} 
-                    step={1} 
-                    className="w-24"
-                    onValueChange={(value) => handleOpacityChange(activeLayer, value)}
-                    onValueCommit={() => recordHistory()}
-                  />
-               </div>
-           </div>
-        </CardContent>
-        <Separator/>
-        <CardContent className="p-0">
-          <ScrollArea className="h-[calc(100vh-350px)]">
-            <div className="p-2 space-y-1">
-              {layers.slice().reverse().map(layer => (
-                   <div key={layer.id} 
-                        className={cn("flex items-center gap-2 p-2 rounded-md cursor-pointer", activeLayer === layer.id ? 'bg-primary/20' : 'hover:bg-muted/50')}
-                        onClick={() => setActiveLayer(layer.id)}
-                   >
-                      <Button variant="ghost" size="icon" className="h-6 w-6" onClick={(e) => {e.stopPropagation(); toggleLayerVisibility(layer.id);}}>
-                          {layer.visible ? <Eye className="h-4 w-4"/> : <EyeOff className="h-4 w-4 text-muted-foreground"/>}
-                      </Button>
-                      <div className="w-12 h-8 bg-muted rounded-sm border border-border relative overflow-hidden flex items-center justify-center">
-                          {imageUrl && (layer.type === 'image' || layer.name === 'Background') && (
-                            <Image
-                              src={imageUrl}
-                              alt={layer.name}
-                              fill
-                              style={{objectFit: "cover"}}
-                            />
-                          )}
-                          {layer.type === 'text' && <Type className="w-6 h-6 text-muted-foreground"/>}
-                          {layer.type === 'adjustment' && <SlidersHorizontal className="w-6 h-6 text-muted-foreground"/>}
-                      </div>
-                      <span className="flex-grow text-sm truncate">{layer.name}</span>
+                 <div>
+                    <Label>Color</Label>
+                    <div className="w-full h-10 rounded-md border border-input" style={{ backgroundColor: foregroundColor }} onClick={() => colorInputRef.current?.click()} />
+                    <input ref={colorInputRef} type="color" value={foregroundColor} onChange={(e) => setForegroundColor(e.target.value)} className="absolute invisible" />
                   </div>
-              ))}
-            </div>
-          </ScrollArea>
-        </CardContent>
-         <Separator/>
-          <div className="p-2 flex justify-around items-center">
-              <Button variant="ghost" size="icon" title="New Layer"><PlusSquare/></Button>
-              <Button variant="ghost" size="icon" title="Duplicate Layer"><Copy/></Button>
-              <Button variant="ghost" size="icon" title="Adjustments"><SlidersHorizontal/></Button>
-              <Button variant="ghost" size="icon" title="Delete Layer" className="hover:text-destructive"><Trash2/></Button>
-          </div>
-      </Card>
-    );
+            </CardContent>
+          </Card>
+        );
+
+      case 'brightness-contrast':
+        return (
+          <Card className="flex-grow rounded-none border-0 shadow-none">
+            <CardHeader className="p-4 flex flex-row items-center justify-between">
+              <CardTitle className="text-lg flex items-center gap-2"><SlidersHorizontal /> Brightness/Contrast</CardTitle>
+              <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => setActivePanel('layers')}><X /></Button>
+            </CardHeader>
+            <Separator />
+            <CardContent className="p-4 space-y-6">
+                <div className="space-y-2">
+                    <Label>Brightness ({adjustments.brightness}%)</Label>
+                    <Slider value={[adjustments.brightness]} onValueChange={(v) => handleAdjustmentChange('brightness', v[0])} max={200} step={1} onValueCommit={recordHistory} />
+                </div>
+                 <div className="space-y-2">
+                    <Label>Contrast ({adjustments.contrast}%)</Label>
+                    <Slider value={[adjustments.contrast]} onValueChange={(v) => handleAdjustmentChange('contrast', v[0])} max={200} step={1} onValueCommit={recordHistory} />
+                </div>
+            </CardContent>
+          </Card>
+        );
+
+      case 'hue-saturation':
+         return (
+          <Card className="flex-grow rounded-none border-0 shadow-none">
+            <CardHeader className="p-4 flex flex-row items-center justify-between">
+              <CardTitle className="text-lg flex items-center gap-2"><SlidersHorizontal /> Hue/Saturation</CardTitle>
+              <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => setActivePanel('layers')}><X /></Button>
+            </CardHeader>
+            <Separator />
+            <CardContent className="p-4 space-y-6">
+                <div className="space-y-2">
+                    <Label>Hue ({adjustments.hue}°)</Label>
+                    <Slider value={[adjustments.hue]} onValueChange={(v) => handleAdjustmentChange('hue', v[0])} max={360} step={1} onValueCommit={recordHistory} />
+                </div>
+                 <div className="space-y-2">
+                    <Label>Saturation ({adjustments.saturation}%)</Label>
+                    <Slider value={[adjustments.saturation]} onValueChange={(v) => handleAdjustmentChange('saturation', v[0])} max={200} step={1} onValueCommit={recordHistory} />
+                </div>
+                 <div className="space-y-2">
+                    <Label>Lightness ({adjustments.lightness}%)</Label>
+                    <Slider value={[adjustments.lightness]} onValueChange={(v) => handleAdjustmentChange('lightness', v[0])} min={-100} max={100} step={1} onValueCommit={recordHistory} />
+                </div>
+            </CardContent>
+          </Card>
+        );
+
+      case 'layers':
+      default:
+        return (
+          <Card className="flex-grow rounded-none border-0 shadow-none">
+            <CardHeader className="p-4"><CardTitle className="text-lg flex items-center gap-2"><Layers /> Layers</CardTitle></CardHeader>
+            <Separator/>
+            <CardContent className="p-2 space-y-2">
+               <div className="flex items-center justify-between">
+                   <select className="bg-input border-border rounded-md text-sm px-2 py-1">
+                      {blendModes.map(mode => <option key={mode} value={mode}>{mode}</option>)}
+                   </select>
+                   <div className="flex items-center gap-2">
+                      <Label htmlFor="opacity" className="text-sm">Opacity</Label>
+                      <Slider id="opacity" defaultValue={[layers.find(l => l.id === activeLayer)?.opacity ?? 100]} max={100} step={1} className="w-24" onValueChange={(value) => handleOpacityChange(activeLayer, value)} onValueCommit={() => recordHistory()} />
+                   </div>
+               </div>
+            </CardContent>
+            <Separator/>
+            <CardContent className="p-0">
+              <ScrollArea className="h-[calc(100vh-350px)]">
+                <div className="p-2 space-y-1">
+                  {layers.slice().reverse().map(layer => (
+                       <div key={layer.id} className={cn("flex items-center gap-2 p-2 rounded-md cursor-pointer", activeLayer === layer.id ? 'bg-primary/20' : 'hover:bg-muted/50')} onClick={() => setActiveLayer(layer.id)}>
+                          <Button variant="ghost" size="icon" className="h-6 w-6" onClick={(e) => {e.stopPropagation(); toggleLayerVisibility(layer.id);}}>
+                              {layer.visible ? <Eye className="h-4 w-4"/> : <EyeOff className="h-4 w-4 text-muted-foreground"/>}
+                          </Button>
+                          <div className="w-12 h-8 bg-muted rounded-sm border border-border relative overflow-hidden flex items-center justify-center">
+                              {imageUrl && (layer.type === 'image' || layer.name === 'Background') && ( <Image src={imageUrl} alt={layer.name} fill style={{objectFit: "cover"}} /> )}
+                              {layer.type === 'text' && <Type className="w-6 h-6 text-muted-foreground"/>}
+                              {layer.type === 'adjustment' && <SlidersHorizontal className="w-6 h-6 text-muted-foreground"/>}
+                          </div>
+                          <span className="flex-grow text-sm truncate">{layer.name}</span>
+                      </div>
+                  ))}
+                </div>
+              </ScrollArea>
+            </CardContent>
+             <Separator/>
+              <div className="p-2 flex justify-around items-center">
+                  <Button variant="ghost" size="icon" title="New Layer"><PlusSquare/></Button>
+                  <Button variant="ghost" size="icon" title="Duplicate Layer"><Copy/></Button>
+                  <Button variant="ghost" size="icon" title="Adjustments"><SlidersHorizontal/></Button>
+                  <Button variant="ghost" size="icon" title="Delete Layer" className="hover:text-destructive"><Trash2/></Button>
+              </div>
+          </Card>
+        );
+    }
   }
 
   return (
     <div className="flex flex-col h-screen bg-background text-foreground">
-      <input
-        type="file"
-        ref={fileInputRef}
-        onChange={handleFileChange}
-        className="hidden"
-        accept="image/*"
-      />
+      <input type="file" ref={fileInputRef} onChange={handleFileChange} className="hidden" accept="image/*" />
       <Header />
       <div className="flex-grow flex flex-col pt-16">
-        {/* Menu Bar */}
         <div className="absolute top-20 left-0 right-0 z-40 bg-card/80 border-b border-border px-4">
            <Menubar className="border-none bg-transparent p-0">
               <MenubarMenu>
@@ -760,11 +727,11 @@ export default function ImageEditorPage() {
                   <MenubarItem onClick={handleUndo} disabled={historyIndex <= 0}>Undo <MenubarShortcut>Ctrl+Z</MenubarShortcut></MenubarItem>
                   <MenubarItem onClick={handleRedo} disabled={historyIndex >= history.length - 1}>Redo <MenubarShortcut>Ctrl+Y</MenubarShortcut></MenubarItem>
                   <MenubarSeparator />
-                  <MenubarItem>Cut</MenubarItem>
-                   <MenubarItem>Copy</MenubarItem>
-                   <MenubarItem>Paste</MenubarItem>
+                  <MenubarItem disabled>Cut</MenubarItem>
+                   <MenubarItem disabled>Copy</MenubarItem>
+                   <MenubarItem disabled>Paste</MenubarItem>
                    <MenubarSeparator/>
-                   <MenubarItem>Free Transform <MenubarShortcut>Ctrl+T</MenubarShortcut></MenubarItem>
+                   <MenubarItem disabled>Free Transform <MenubarShortcut>Ctrl+T</MenubarShortcut></MenubarItem>
                 </MenubarContent>
               </MenubarMenu>
               <MenubarMenu>
@@ -773,10 +740,10 @@ export default function ImageEditorPage() {
                     <MenubarSub>
                         <MenubarSubTrigger>Adjustments</MenubarSubTrigger>
                         <MenubarSubContent>
-                             <MenubarItem onClick={() => runAiImageAction('Adjust the brightness and contrast of the image.', 'Applying Brightness/Contrast...')}>Brightness/Contrast</MenubarItem>
-                             <MenubarItem onClick={() => runAiImageAction('Adjust the levels of the image for better tonal range.', 'Adjusting Levels...')}>Levels</MenubarItem>
-                             <MenubarItem onClick={() => runAiImageAction('Apply a gentle S-curve to the image to improve contrast.', 'Applying Curves...')}>Curves</MenubarItem>
-                             <MenubarItem onClick={() => runAiImageAction('Adjust the hue and saturation of the image to make the colors more vibrant.', 'Adjusting Hue/Saturation...')}>Hue/Saturation</MenubarItem>
+                             <MenubarItem onClick={() => setActivePanel('brightness-contrast')}>Brightness/Contrast</MenubarItem>
+                             <MenubarItem disabled>Levels</MenubarItem>
+                             <MenubarItem disabled>Curves</MenubarItem>
+                             <MenubarItem onClick={() => setActivePanel('hue-saturation')}>Hue/Saturation</MenubarItem>
                         </MenubarSubContent>
                     </MenubarSub>
                     <MenubarItem onClick={() => runAiImageAction('Double the size of this image.', 'Resizing Image...')}>Image Size</MenubarItem>
@@ -797,12 +764,12 @@ export default function ImageEditorPage() {
                <MenubarMenu>
                 <MenubarTrigger><BoxSelect className="mr-2"/>Select</MenubarTrigger>
                  <MenubarContent>
-                  <MenubarItem>Select All <MenubarShortcut>Ctrl+A</MenubarShortcut></MenubarItem>
-                  <MenubarItem>Deselect <MenubarShortcut>Ctrl+D</MenubarShortcut></MenubarItem>
-                  <MenubarItem>Inverse <MenubarShortcut>Ctrl+Shift+I</MenubarShortcut></MenubarItem>
+                  <MenubarItem disabled>Select All <MenubarShortcut>Ctrl+A</MenubarShortcut></MenubarItem>
+                  <MenubarItem disabled>Deselect <MenubarShortcut>Ctrl+D</MenubarShortcut></MenubarItem>
+                  <MenubarItem disabled>Inverse <MenubarShortcut>Ctrl+Shift+I</MenubarShortcut></MenubarItem>
                   <MenubarSeparator/>
-                  <MenubarItem onClick={handleSelectSubject}>Select Subject</MenubarItem>
-                  <MenubarItem>Color Range</MenubarItem>
+                  <MenubarItem onClick={() => runAiSmartSelection('Select the main subject and make the background transparent.')}>Select Subject</MenubarItem>
+                  <MenubarItem disabled>Color Range</MenubarItem>
                 </MenubarContent>
               </MenubarMenu>
               <MenubarMenu>
@@ -855,113 +822,44 @@ export default function ImageEditorPage() {
         </div>
 
         <div className="flex-grow flex overflow-hidden pt-10 relative">
-          {/* Toolbar */}
           <div className="w-16 bg-card/50 flex flex-col items-center p-2 border-r border-border space-y-1">
-            {selectionTools.map((tool) => (
-              <Button key={tool.name} variant={activeTool === tool.name ? 'secondary' : 'ghost'} size="icon" onClick={() => setActiveTool(tool.name)} title={`${tool.name} (${tool.shortcut})`}>
-                <tool.icon className="w-5 h-5" />
-              </Button>
-            ))}
+            {selectionTools.map((tool) => ( <Button key={tool.name} variant={activeTool === tool.name ? 'secondary' : 'ghost'} size="icon" onClick={() => setActiveTool(tool.name)} title={`${tool.name} (${tool.shortcut})`}> <tool.icon className="w-5 h-5" /> </Button> ))}
             <Separator className="my-2"/>
-            {paintingTools.map((tool) => (
-              <Button key={tool.name} variant={activeTool === tool.name ? 'secondary' : 'ghost'} size="icon" onClick={() => setActiveTool(tool.name)} title={`${tool.name} (${tool.shortcut})`}>
-                <tool.icon className="w-5 h-5" />
-              </Button>
-            ))}
+            {paintingTools.map((tool) => ( <Button key={tool.name} variant={activeTool === tool.name ? 'secondary' : 'ghost'} size="icon" onClick={() => setActiveTool(tool.name)} title={`${tool.name} (${tool.shortcut})`}> <tool.icon className="w-5 h-5" /> </Button> ))}
              <Separator className="my-2"/>
-             {textAndShapeTools.map((tool) => (
-              <Button key={tool.name} variant={activeTool === tool.name ? 'secondary' : 'ghost'} size="icon" onClick={() => setActiveTool(tool.name)} title={`${tool.name} (${tool.shortcut})`}>
-                <tool.icon className="w-5 h-5" />
-              </Button>
-            ))}
+             {textAndShapeTools.map((tool) => ( <Button key={tool.name} variant={activeTool === tool.name ? 'secondary' : 'ghost'} size="icon" onClick={() => setActiveTool(tool.name)} title={`${tool.name} (${tool.shortcut})`}> <tool.icon className="w-5 h-5" /> </Button> ))}
             <Separator className="my-2"/>
-             {navigationTools.map((tool) => (
-              <Button key={tool.name} variant={activeTool === tool.name ? 'secondary' : 'ghost'} size="icon" onClick={() => setActiveTool(tool.name)} title={`${tool.name} (${tool.shortcut})`}>
-                <tool.icon className="w-5 h-5" />
-              </Button>
-            ))}
+             {navigationTools.map((tool) => ( <Button key={tool.name} variant={activeTool === tool.name ? 'secondary' : 'ghost'} size="icon" onClick={() => setActiveTool(tool.name)} title={`${tool.name} (${tool.shortcut})`}> <tool.icon className="w-5 h-5" /> </Button> ))}
              <Separator className="my-2"/>
-             <div 
-                className="w-10 h-10 rounded-md border-2 cursor-pointer"
-                style={{ backgroundColor: foregroundColor, borderColor: foregroundColor === '#1A1A1A' ? 'hsl(var(--border))' : 'transparent' }}
-                onClick={() => colorInputRef.current?.click()}
-                title="Set Foreground Color"
-              />
+             <div className="w-10 h-10 rounded-md border-2 cursor-pointer" style={{ backgroundColor: foregroundColor, borderColor: foregroundColor === '#1A1A1A' ? 'hsl(var(--border))' : 'transparent' }} onClick={() => colorInputRef.current?.click()} title="Set Foreground Color" />
           </div>
 
-          {/* Main Content */}
           <main className="flex-grow flex items-center justify-center bg-background/80 overflow-auto p-4">
-             <div 
-                ref={canvasRef}
-                className={cn(
-                  "relative w-[800px] h-[600px] bg-muted/20 shadow-lg bg-white",
-                  activeTool === 'Text' ? 'cursor-text' : 'cursor-crosshair'
-                )}
-                onMouseDown={handleMouseDown}
-                onMouseMove={handleMouseMove}
-                onMouseUp={handleMouseUpWithHistory}
-                onMouseLeave={handleMouseUp}
-             >
+             <div ref={canvasRef} className={cn("relative w-[800px] h-[600px] bg-muted/20 shadow-lg bg-white", activeTool === 'Text' ? 'cursor-text' : 'cursor-crosshair')} onMouseDown={handleMouseDown} onMouseMove={handleMouseMove} onMouseUp={handleMouseUpWithHistory} onMouseLeave={handleMouseUp}>
                 {imageUrl && (
                   <Image
                     src={imageUrl}
                     alt="Editing Canvas"
                     fill
                     className="object-contain pointer-events-none"
+                    style={{
+                      filter: `brightness(${adjustments.brightness}%) contrast(${adjustments.contrast}%) saturate(${adjustments.saturation}%) hue-rotate(${adjustments.hue}deg)`,
+                      // Note: CSS `filter` lightness is complex to map from a -100 to 100 range.
+                      // A more complex solution with color matrix might be needed for perfect lightness.
+                    }}
                   />
                 )}
                 {!imageUrl && <div className="w-full h-full bg-white"/>}
 
                 {renderCanvasOverlays()}
 
-                {/* Render Text Elements */}
                  {textElements.map((el) => {
                   const layer = layers.find(l => l.id === el.layerId);
                   if (!layer || !layer.visible) return null;
-
                   return el.isEditing ? (
-                      <textarea
-                          key={el.id}
-                          value={el.content}
-                          onChange={(e) => handleTextChange(el.id, e.target.value)}
-                          onBlur={() => handleTextBlur(el.id)}
-                          autoFocus
-                          style={{
-                              position: 'absolute',
-                              left: `${el.x}px`,
-                              top: `${el.y}px`,
-                              fontFamily: el.fontFamily,
-                              color: el.color,
-                              fontSize: `${el.fontSize}px`,
-                              background: 'transparent',
-                              border: '1px dashed #ccc',
-                              outline: 'none',
-                              resize: 'none',
-                              width: 'auto',
-                              height: 'auto',
-                              minWidth: '100px',
-                              lineHeight: 1.2,
-                              zIndex: 10,
-                          }}
-                      />
+                      <textarea key={el.id} value={el.content} onChange={(e) => handleTextChange(el.id, e.target.value)} onBlur={() => handleTextBlur(el.id)} autoFocus style={{ position: 'absolute', left: `${el.x}px`, top: `${el.y}px`, fontFamily: el.fontFamily, color: el.color, fontSize: `${el.fontSize}px`, background: 'transparent', border: '1px dashed #ccc', outline: 'none', resize: 'none', width: 'auto', height: 'auto', minWidth: '100px', lineHeight: 1.2, zIndex: 10, }} />
                   ) : (
-                      <div
-                          key={el.id}
-                          style={{
-                              position: 'absolute',
-                              left: `${el.x}px`,
-                              top: `${el.y}px`,
-                              fontFamily: el.fontFamily,
-                              color: el.color,
-                              fontSize: `${el.fontSize}px`,
-                              cursor: 'move',
-                              whiteSpace: 'pre-wrap',
-                              zIndex: 10,
-                          }}
-                          onDoubleClick={() => {
-                             _setTextElements(prev => prev.map(textEl => textEl.id === el.id ? { ...textEl, isEditing: true } : textEl))
-                          }}
-                      >
+                      <div key={el.id} style={{ position: 'absolute', left: `${el.x}px`, top: `${el.y}px`, fontFamily: el.fontFamily, color: el.color, fontSize: `${el.fontSize}px`, cursor: 'move', whiteSpace: 'pre-wrap', zIndex: 10, }} onDoubleClick={() => { _setTextElements(prev => prev.map(textEl => textEl.id === el.id ? { ...textEl, isEditing: true } : textEl)) }}>
                           {el.content}
                       </div>
                   )
@@ -975,7 +873,6 @@ export default function ImageEditorPage() {
             </div>
           </main>
 
-          {/* Right Panel */}
           <aside className="w-80 bg-card/50 border-l border-border flex flex-col">
             {renderRightPanel()}
           </aside>
