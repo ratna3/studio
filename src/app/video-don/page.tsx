@@ -2,7 +2,7 @@
 // src/app/video-don/page.tsx
 'use client';
 
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useCallback, MouseEvent as ReactMouseEvent } from 'react';
 import { Header } from '@/components/layout/Header';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -26,7 +26,9 @@ import {
   EyeOff,
   Lock,
   Unlock,
-  Copy
+  Copy,
+  Undo2,
+  Redo2,
 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
@@ -62,25 +64,33 @@ interface TimelineClip {
 
 interface TimelineTrack {
   id: string;
+  name: string;
   type: 'video' | 'audio';
   clips: TimelineClip[];
   visible: boolean;
   locked: boolean;
 }
 
+interface EditorState {
+  assets: Asset[];
+  tracks: TimelineTrack[];
+  totalDuration: number;
+}
+
+
 // --- Constants ---
 
 const PIXELS_PER_SECOND = 60;
 const INITIAL_TRACKS: TimelineTrack[] = [
-  { id: 'v1', type: 'video', clips: [], visible: true, locked: false },
-  { id: 'a1', type: 'audio', clips: [], visible: true, locked: false },
+  { id: 'v1', name: "Video 1", type: 'video', clips: [], visible: true, locked: false },
+  { id: 'a1', name: "Audio 1", type: 'audio', clips: [], visible: true, locked: false },
 ];
 
 export default function VideoDonPage() {
   const [assets, setAssets] = useState<Asset[]>([]);
   const [tracks, setTracks] = useState<TimelineTrack[]>(INITIAL_TRACKS);
-  const [selectedAsset, setSelectedAsset] = useState<Asset | null>(null);
-  const [selectedClip, setSelectedClip] = useState<TimelineClip | null>(null);
+  const [selectedAssetId, setSelectedAssetId] = useState<string | null>(null);
+  const [selectedClipId, setSelectedClipId] = useState<string | null>(null);
   const [currentTime, setCurrentTime] = useState(0);
   const [totalDuration, setTotalDuration] = useState(60); // 60 seconds default
   const [zoom, setZoom] = useState(1);
@@ -94,7 +104,76 @@ export default function VideoDonPage() {
   const playheadRef = useRef<HTMLDivElement>(null);
   const animationFrameRef = useRef<number>();
 
-  const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+  const [isMovingClip, setIsMovingClip] = useState<{ clipId: string; startX: number; originalStart: number } | null>(null);
+  const [isTrimmingClip, setIsTrimmingClip] = useState<{ clipId: string; handle: 'start' | 'end'; originalStart: number; originalEnd: number; } | null>(null);
+  
+  const [history, setHistory] = useState<EditorState[]>([]);
+  const [historyIndex, setHistoryIndex] = useState(-1);
+  const isRestoringHistory = useRef(false);
+
+  const selectedAsset = assets.find(a => a.id === selectedAssetId) || null;
+  const selectedClip = tracks.flatMap(t => t.clips).find(c => c.id === selectedClipId) || null;
+
+  const recordHistory = useCallback(() => {
+    if (isRestoringHistory.current) return;
+    const currentState: EditorState = {
+        assets: JSON.parse(JSON.stringify(assets)),
+        tracks: JSON.parse(JSON.stringify(tracks)),
+        totalDuration,
+    };
+    const newHistory = history.slice(0, historyIndex + 1);
+    newHistory.push(currentState);
+    setHistory(newHistory);
+    setHistoryIndex(newHistory.length - 1);
+}, [assets, tracks, totalDuration, history, historyIndex]);
+
+const restoreState = (state: EditorState) => {
+    isRestoringHistory.current = true;
+    setAssets(state.assets);
+    setTracks(state.tracks);
+    setTotalDuration(state.totalDuration);
+    setTimeout(() => {
+      isRestoringHistory.current = false;
+    }, 0);
+};
+
+const handleUndo = useCallback(() => {
+    if (historyIndex > 0) {
+        const newIndex = historyIndex - 1;
+        setHistoryIndex(newIndex);
+        restoreState(history[newIndex]);
+    }
+}, [history, historyIndex]);
+
+const handleRedo = useCallback(() => {
+    if (historyIndex < history.length - 1) {
+        const newIndex = historyIndex + 1;
+        setHistoryIndex(newIndex);
+        restoreState(history[newIndex]);
+    }
+}, [history, historyIndex]);
+
+useEffect(() => {
+    recordHistory();
+// eslint-disable-next-line react-hooks/exhaustive-deps
+}, []);
+
+useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+        if (e.ctrlKey || e.metaKey) {
+            if (e.key === 'z') { e.preventDefault(); handleUndo(); }
+            if (e.key === 'y' || (e.shiftKey && e.key === 'z')) { e.preventDefault(); handleRedo(); }
+        }
+        if ((e.key === 'Delete' || e.key === 'Backspace') && selectedClipId) {
+            handleDeleteClip(selectedClipId);
+        }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+}, [selectedClipId, handleUndo, handleRedo]);
+
+
+const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const files = event.target.files;
     if (!files) return;
 
@@ -124,19 +203,16 @@ export default function VideoDonPage() {
       }
     });
     toast({ title: `${files.length} file(s) added to media bin.` });
+    recordHistory();
   };
   
   const handleAddToTimeline = (asset: Asset) => {
     const targetTrackType = asset.type === 'image' ? 'video' : asset.type;
-    let targetTrack = tracks.find(t => t.type === targetTrackType && t.clips.length === 0);
+    let targetTrack = tracks.find(t => t.type === targetTrackType && !t.locked);
     
     if(!targetTrack) {
-        // If no empty track, find the first available track of the correct type
-        targetTrack = tracks.find(t => t.type === targetTrackType);
-        if(!targetTrack) {
-            toast({ variant: 'destructive', title: 'No suitable track', description: `Please add a new ${targetTrackType} track.`});
-            return;
-        }
+        toast({ variant: 'destructive', title: 'No suitable track', description: `Add or unlock a ${targetTrackType} track.`});
+        return;
     }
 
     const newClip: TimelineClip = {
@@ -151,18 +227,31 @@ export default function VideoDonPage() {
 
     setTracks(tracks.map(t => t.id === targetTrack!.id ? {...t, clips: [...t.clips, newClip]} : t));
     setTotalDuration(prev => Math.max(prev, newClip.end));
+    recordHistory();
   }
   
   const handleAddTrack = (type: 'video' | 'audio') => {
+      const count = tracks.filter(t => t.type === type).length + 1;
       const newTrack: TimelineTrack = {
-          id: `${type.charAt(0)}${tracks.filter(t=>t.type === type).length + 1}`,
+          id: `${type.charAt(0)}${Date.now()}`,
+          name: `${type === 'video' ? 'Video' : 'Audio'} ${count}`,
           type,
           clips: [],
           visible: true,
           locked: false
       };
       setTracks(prev => [...prev, newTrack]);
+      recordHistory();
   }
+
+  const handleDeleteClip = (clipId: string) => {
+    setTracks(prev => prev.map(track => ({
+        ...track,
+        clips: track.clips.filter(c => c.id !== clipId)
+    })));
+    setSelectedClipId(null);
+    recordHistory();
+  };
 
   const renderAsset = (asset: Asset) => {
     const Icon = asset.type === 'video' ? Film : asset.type === 'audio' ? Music : ImageIcon;
@@ -173,7 +262,7 @@ export default function VideoDonPage() {
           'p-2 cursor-pointer hover:bg-muted',
           selectedAsset?.id === asset.id && 'bg-primary/20'
         )}
-        onClick={() => setSelectedAsset(asset)}
+        onClick={() => setSelectedAssetId(asset.id)}
         onDoubleClick={() => handleAddToTimeline(asset)}
       >
         <div className="flex items-center gap-2">
@@ -189,10 +278,18 @@ export default function VideoDonPage() {
 
   const updatePlaybackTime = useCallback(() => {
     if (isPlaying && programMonitorRef.current) {
-      setCurrentTime(programMonitorRef.current.currentTime);
-      animationFrameRef.current = requestAnimationFrame(updatePlaybackTime);
+        const newTime = programMonitorRef.current.currentTime;
+        setCurrentTime(newTime);
+        if (newTime >= totalDuration) {
+            handlePlayPause(); // Stop playback
+            programMonitorRef.current.currentTime = 0;
+            setCurrentTime(0);
+        } else {
+            animationFrameRef.current = requestAnimationFrame(updatePlaybackTime);
+        }
     }
-  }, [isPlaying]);
+  }, [isPlaying, totalDuration]);
+
 
   const handlePlayPause = () => {
     if (isPlaying) {
@@ -202,11 +299,42 @@ export default function VideoDonPage() {
         cancelAnimationFrame(animationFrameRef.current);
       }
     } else {
-      programMonitorRef.current?.play();
-      setIsPlaying(true);
-      animationFrameRef.current = requestAnimationFrame(updatePlaybackTime);
+      if (programMonitorRef.current) {
+        if(programMonitorRef.current.currentTime >= totalDuration) {
+          programMonitorRef.current.currentTime = 0;
+        }
+        programMonitorRef.current?.play();
+        setIsPlaying(true);
+        animationFrameRef.current = requestAnimationFrame(updatePlaybackTime);
+      }
     }
   };
+  
+  const setupAndPlay = () => {
+    const videoElement = programMonitorRef.current;
+    if (!videoElement) return;
+
+    // For simplicity, we'll use the first visible video clip at the current time as the source
+    // A more complex implementation would composite multiple video layers
+    const currentVideoClip = tracks
+        .filter(t => t.type === 'video' && t.visible)
+        .flatMap(t => t.clips)
+        .find(c => currentTime >= c.start && currentTime <= c.end);
+    
+    const asset = currentVideoClip ? assets.find(a => a.id === currentVideoClip.assetId) : null;
+
+    if(asset && videoElement.src !== asset.url) {
+      videoElement.src = asset.url;
+    }
+
+    if (currentVideoClip && asset) {
+        const timeInClip = currentTime - currentVideoClip.start + currentVideoClip.clipStart;
+        if(Math.abs(videoElement.currentTime - timeInClip) > 0.1) {
+            videoElement.currentTime = timeInClip;
+        }
+    }
+    handlePlayPause();
+  }
 
   useEffect(() => {
     const videoEl = programMonitorRef.current;
@@ -238,6 +366,87 @@ export default function VideoDonPage() {
         setCurrentTime(newTime);
     }
   };
+
+  const handleClipMouseDown = (e: ReactMouseEvent, clip: TimelineClip, track: TimelineTrack) => {
+    if (track.locked || activeTool !== 'hand') return;
+    e.stopPropagation();
+    setSelectedClipId(clip.id);
+    const startX = e.clientX;
+    setIsMovingClip({ clipId: clip.id, startX, originalStart: clip.start });
+  };
+
+  const handleTrimMouseDown = (e: ReactMouseEvent, clip: TimelineClip, track: TimelineTrack, handle: 'start' | 'end') => {
+    if (track.locked || activeTool !== 'hand') return;
+    e.stopPropagation();
+    setSelectedClipId(clip.id);
+    setIsTrimmingClip({ clipId: clip.id, handle, originalStart: clip.start, originalEnd: clip.end });
+  };
+  
+  const handleTimelineMouseMove = (e: ReactMouseEvent) => {
+    if (isMovingClip) {
+        const dx = e.clientX - isMovingClip.startX;
+        const dSeconds = dx / (PIXELS_PER_SECOND * zoom);
+        setTracks(prevTracks => prevTracks.map(track => ({
+            ...track,
+            clips: track.clips.map(c => {
+                if (c.id === isMovingClip.clipId) {
+                    const duration = c.end - c.start;
+                    const newStart = Math.max(0, isMovingClip.originalStart + dSeconds);
+                    return { ...c, start: newStart, end: newStart + duration };
+                }
+                return c;
+            })
+        })));
+    } else if (isTrimmingClip) {
+        if (!timelineContainerRef.current) return;
+        const rect = timelineContainerRef.current.getBoundingClientRect();
+        const mouseX = e.clientX - rect.left;
+        const newTime = (timelineContainerRef.current.scrollLeft + mouseX) / (PIXELS_PER_SECOND * zoom);
+        
+        setTracks(prevTracks => prevTracks.map(track => ({
+            ...track,
+            clips: track.clips.map(c => {
+                if (c.id === isTrimmingClip.clipId) {
+                    if (isTrimmingClip.handle === 'start') {
+                        const newStart = Math.max(0, Math.min(newTime, isTrimmingClip.originalEnd - 0.1));
+                        return { ...c, start: newStart };
+                    } else {
+                        const newEnd = Math.max(newTime, isTrimmingClip.originalStart + 0.1);
+                        return { ...c, end: newEnd };
+                    }
+                }
+                return c;
+            })
+        })));
+    }
+  };
+
+  const handleTimelineMouseUp = () => {
+    if(isMovingClip || isTrimmingClip) recordHistory();
+    setIsMovingClip(null);
+    setIsTrimmingClip(null);
+  };
+  
+  const handleRazorClick = (e: ReactMouseEvent, clip: TimelineClip) => {
+    if(activeTool !== 'razor') return;
+    e.stopPropagation();
+
+    const track = tracks.find(t => t.id === clip.trackId);
+    if (!track || track.locked) return;
+
+    if (!timelineContainerRef.current) return;
+    const timelineRect = timelineContainerRef.current.getBoundingClientRect();
+    const clickX = e.clientX - timelineRect.left;
+    const splitTime = (timelineContainerRef.current.scrollLeft + clickX) / (PIXELS_PER_SECOND * zoom);
+
+    if (splitTime <= clip.start || splitTime >= clip.end) return;
+
+    const clip1: TimelineClip = { ...clip, end: splitTime };
+    const clip2: TimelineClip = { ...clip, id: `clip-${Date.now()}`, start: splitTime, clipStart: clip.clipStart + (splitTime - clip.start) };
+
+    setTracks(prev => prev.map(t => t.id === track.id ? { ...t, clips: [...t.clips.filter(c => c.id !== clip.id), clip1, clip2] } : t));
+    recordHistory();
+  };
   
   const renderClipProperties = () => {
       if(!selectedClip) {
@@ -245,7 +454,6 @@ export default function VideoDonPage() {
       }
       
       const updateClipProperty = (prop: keyof TimelineClip['properties'], value: any) => {
-          setSelectedClip(prev => prev ? {...prev, properties: {...prev.properties, [prop]: value}} : null);
           setTracks(tracks.map(t => ({...t, clips: t.clips.map(c => c.id === selectedClip.id ? {...c, properties: {...c.properties, [prop]: value}} : c)})));
       }
 
@@ -253,11 +461,11 @@ export default function VideoDonPage() {
           <div className="p-4 space-y-4">
               <div>
                   <Label>Opacity ({selectedClip.properties.opacity}%)</Label>
-                  <Slider value={[selectedClip.properties.opacity]} max={100} onValueChange={(v) => updateClipProperty('opacity', v[0])}/>
+                  <Slider value={[selectedClip.properties.opacity]} max={100} onValueChange={(v) => updateClipProperty('opacity', v[0])} onValueCommit={recordHistory}/>
               </div>
               <div>
                   <Label>Scale ({selectedClip.properties.scale.toFixed(2)}x)</Label>
-                  <Slider value={[selectedClip.properties.scale]} min={0.1} max={5} step={0.01} onValueChange={(v) => updateClipProperty('scale', v[0])}/>
+                  <Slider value={[selectedClip.properties.scale]} min={0.1} max={5} step={0.01} onValueChange={(v) => updateClipProperty('scale', v[0])} onValueCommit={recordHistory} />
               </div>
           </div>
       )
@@ -275,7 +483,7 @@ export default function VideoDonPage() {
       />
       <Header />
       <div className="flex-grow flex flex-col pt-16">
-        <main className="flex-grow flex flex-row gap-2 p-2">
+        <main className="flex-grow flex flex-row gap-2 p-2" onMouseMove={handleTimelineMouseMove} onMouseUp={handleTimelineMouseUp}>
           {/* Left Panels */}
           <div className="flex flex-col w-1/4 gap-2">
             <Card className="flex-grow flex flex-col">
@@ -320,7 +528,7 @@ export default function VideoDonPage() {
                   <CardTitle className="text-base">Program</CardTitle>
                 </CardHeader>
                 <CardContent className="p-0 bg-black flex items-center justify-center aspect-video relative">
-                  <video ref={programMonitorRef} className="w-full h-full" />
+                  <video ref={programMonitorRef} className="w-full h-full" muted />
                   {/* Overlay for images */}
                    {tracks.filter(t => t.type === 'video' && t.visible).flatMap(t => t.clips).map(clip => {
                        const asset = assets.find(a => a.id === clip.assetId);
@@ -363,7 +571,9 @@ export default function VideoDonPage() {
             <Card className="h-2/5 flex flex-col">
               <CardHeader className="p-2 border-b flex flex-row items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <Button size="icon" variant="ghost" className="w-8 h-8" onClick={handlePlayPause}>
+                   <Button size="icon" variant="ghost" className="w-8 h-8" onClick={handleUndo} disabled={historyIndex <= 0}><Undo2 className="w-4 h-4" /></Button>
+                   <Button size="icon" variant="ghost" className="w-8 h-8" onClick={handleRedo} disabled={historyIndex >= history.length - 1}><Redo2 className="w-4 h-4" /></Button>
+                  <Button size="icon" variant="ghost" className="w-8 h-8" onClick={setupAndPlay}>
                     {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
                   </Button>
                   <Button size="icon" variant={activeTool === 'razor' ? 'secondary' : 'ghost'} className="w-8 h-8" onClick={() => setActiveTool('razor')}>
@@ -374,7 +584,7 @@ export default function VideoDonPage() {
                   </Button>
                 </div>
                 <div>
-                   <span className="text-sm font-mono tabular-nums">{new Date(currentTime * 1000).toISOString().substr(11, 11)}</span>
+                   <span className="text-sm font-mono tabular-nums">{new Date(currentTime * 1000).toISOString().substr(11, 8)}</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <Button size="icon" variant="ghost" className="w-8 h-8" onClick={() => setZoom(z => Math.min(z * 1.2, 5))}>
@@ -392,11 +602,11 @@ export default function VideoDonPage() {
                 <div className="w-48 p-2 space-y-2 border-r overflow-y-auto">
                    {tracks.map(track => (
                        <div key={track.id} className="h-12 flex items-center gap-2 p-2 bg-muted/50 rounded-md">
-                           <span className="font-bold text-sm">{track.id.toUpperCase()}</span>
-                           <Button size="icon" variant="ghost" className="w-6 h-6" onClick={() => setTracks(tracks.map(t => t.id === track.id ? {...t, visible: !t.visible} : t))}>
+                           <span className="font-bold text-sm truncate">{track.name}</span>
+                           <Button size="icon" variant="ghost" className="w-6 h-6" onClick={() => { setTracks(tracks.map(t => t.id === track.id ? {...t, visible: !t.visible} : t)); recordHistory(); }}>
                              {track.visible ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4 text-muted-foreground" />}
                            </Button>
-                            <Button size="icon" variant="ghost" className="w-6 h-6" onClick={() => setTracks(tracks.map(t => t.id === track.id ? {...t, locked: !t.locked} : t))}>
+                            <Button size="icon" variant="ghost" className="w-6 h-6" onClick={() => { setTracks(tracks.map(t => t.id === track.id ? {...t, locked: !t.locked} : t)); recordHistory(); }}>
                              {track.locked ? <Lock className="w-4 h-4" /> : <Unlock className="w-4 h-4 text-muted-foreground" />}
                            </Button>
                        </div>
@@ -427,14 +637,25 @@ export default function VideoDonPage() {
                                     return (
                                         <div
                                             key={clip.id}
-                                            className={cn("absolute h-full bg-primary/30 border border-primary rounded-md p-1 overflow-hidden flex items-center group", selectedClip?.id === clip.id && "ring-2 ring-accent z-10")}
+                                            className={cn("absolute h-full bg-primary/30 border border-primary rounded-md p-1 overflow-hidden flex items-center group", 
+                                                selectedClip?.id === clip.id && "ring-2 ring-accent z-10",
+                                                activeTool === 'hand' && !track.locked && "cursor-move",
+                                                activeTool === 'razor' && !track.locked && "cursor-crosshair",
+                                                track.locked && "cursor-not-allowed"
+                                            )}
                                             style={{
                                                 left: `${clip.start * PIXELS_PER_SECOND * zoom}px`,
                                                 width: `${(clip.end - clip.start) * PIXELS_PER_SECOND * zoom}px`,
                                             }}
-                                            onClick={() => setSelectedClip(clip)}
+                                            onClick={(e) => {
+                                                if (activeTool === 'razor') handleRazorClick(e, clip);
+                                                else setSelectedClipId(clip.id);
+                                            }}
+                                            onMouseDown={(e) => handleClipMouseDown(e, clip, track)}
                                         >
+                                            <div onMouseDown={(e) => handleTrimMouseDown(e, clip, track, 'start')} className="absolute left-0 top-0 h-full w-2 cursor-ew-resize z-20" />
                                             <p className="text-xs text-primary-foreground truncate pointer-events-none">{asset?.name}</p>
+                                            <div onMouseDown={(e) => handleTrimMouseDown(e, clip, track, 'end')} className="absolute right-0 top-0 h-full w-2 cursor-ew-resize z-20" />
                                         </div>
                                     )
                                 })}
