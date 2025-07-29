@@ -209,6 +209,10 @@ export default function ImageEditorPage() {
     const [imageDimensions, setImageDimensions] = useState({ width: 0, height: 0 });
     const [zoom, setZoom] = useState(1);
     const [selectedPreset, setSelectedPreset] = useState<string>('original');
+    const drawingCanvasRef = useRef<HTMLCanvasElement>(null);
+    const [isDrawing, setIsDrawing] = useState(false);
+    const [brushColor, setBrushColor] = useState('#00FFFF');
+    const [brushSize, setBrushSize] = useState(5);
 
 
     // State for Undo/Redo
@@ -318,6 +322,14 @@ export default function ImageEditorPage() {
             };
         }
     }, [imageUrl, selectedPreset]);
+    
+    useEffect(() => {
+        // Ensure drawing canvas matches main canvas dimensions
+        if (drawingCanvasRef.current) {
+            drawingCanvasRef.current.width = canvasDimensions.width;
+            drawingCanvasRef.current.height = canvasDimensions.height;
+        }
+    }, [canvasDimensions]);
 
     const toggleLayerVisibility = (id: number) => {
       const newLayers = layers.map(layer => 
@@ -489,11 +501,19 @@ export default function ImageEditorPage() {
       const rect = canvasRef.current.getBoundingClientRect();
       const x = (e.clientX - rect.left) / zoom;
       const y = (e.clientY - rect.top) / zoom;
+      
+      setStartPoint({ x, y });
 
       if (['Auto cut', 'Crop'].includes(activeTool)) {
           setIsSelecting(true);
-          setStartPoint({ x, y });
           setSelectionRect({ x, y, width: 0, height: 0 });
+      } else if (activeTool === 'Brush') {
+          setIsDrawing(true);
+          const ctx = drawingCanvasRef.current?.getContext('2d');
+          if (ctx) {
+            ctx.beginPath();
+            ctx.moveTo(x, y);
+          }
       } else if (activeTool === 'Text') {
           const textLayer = layers.find(l => l.id === activeLayer && l.type === 'text');
           if (!textLayer || !textLayer.visible) {
@@ -532,6 +552,16 @@ export default function ImageEditorPage() {
             const width = Math.abs(currentX - startPoint.x);
             const height = Math.abs(currentY - startPoint.y);
             setSelectionRect({ x, y, width, height });
+        } else if (isDrawing && activeTool === 'Brush') {
+            const ctx = drawingCanvasRef.current?.getContext('2d');
+            if (ctx) {
+                ctx.lineTo(currentX, currentY);
+                ctx.strokeStyle = brushColor;
+                ctx.lineWidth = brushSize;
+                ctx.lineCap = 'round';
+                ctx.lineJoin = 'round';
+                ctx.stroke();
+            }
         }
     };
 
@@ -548,6 +578,33 @@ export default function ImageEditorPage() {
             }
             if (activeTool !== 'Crop') {
                 setTimeout(() => setSelectionRect(null), 200);
+            }
+        } else if (isDrawing && activeTool === 'Brush') {
+            setIsDrawing(false);
+            const drawingCanvas = drawingCanvasRef.current;
+            if (!drawingCanvas || !imageUrl) return;
+
+            const mainCanvas = document.createElement('canvas');
+            mainCanvas.width = canvasDimensions.width;
+            mainCanvas.height = canvasDimensions.height;
+            const mainCtx = mainCanvas.getContext('2d');
+            if (!mainCtx) return;
+
+            const img = document.createElement('img');
+            img.src = imageUrl;
+            img.onload = () => {
+                mainCtx.drawImage(img, 0, 0, canvasDimensions.width, canvasDimensions.height);
+                mainCtx.drawImage(drawingCanvas, 0, 0);
+
+                const newImageUrl = mainCanvas.toDataURL('image/png');
+                _setImageUrl(newImageUrl);
+
+                // Clear drawing canvas for next stroke
+                const drawingCtx = drawingCanvas.getContext('2d');
+                drawingCtx?.clearRect(0, 0, drawingCanvas.width, drawingCanvas.height);
+                
+                const currentState = { imageUrl: newImageUrl, textElements, layers, adjustments, canvasDimensions };
+                pushToHistory(currentState);
             }
         }
     };
@@ -1006,7 +1063,7 @@ export default function ImageEditorPage() {
           <div className="w-16 bg-card/50 flex flex-col items-center p-2 border-r border-border space-y-1">
             {selectionTools.map((tool) => ( <Button key={tool.name} variant={activeTool === tool.name ? 'secondary' : 'ghost'} size="icon" onClick={() => setActiveTool(tool.name)} title={`${tool.name} (${tool.shortcut})`}> <tool.icon className="w-5 h-5" /> </Button> ))}
             <Separator className="my-2"/>
-            {paintingTools.map((tool) => ( <Button key={tool.name} variant={activeTool === tool.name ? 'secondary' : 'ghost'} size="icon" onClick={() => setActiveTool(tool.name)} title={`${tool.name} (${tool.shortcut})`}> <tool.icon className="w-5 h-5" /> </Button> ))}
+            {paintingTools.map((tool) => ( <Button key={tool.name} variant={activeTool === tool.name ? 'secondary' : 'ghost'} size="icon" onClick={() => setActiveTool(tool.name)} title={`${tool.name} (${tool.shortcut})`}> <tool.icon className="w-5 h-5" /> </Button>))}
              <Separator className="my-2"/>
              {textAndShapeTools.map((tool) => ( <Button key={tool.name} variant={activeTool === tool.name ? 'secondary' : 'ghost'} size="icon" onClick={() => setActiveTool(tool.name)} title={`${tool.name} (${tool.shortcut})`}> <tool.icon className="w-5 h-5" /> </Button> ))}
             <Separator className="my-2"/>
@@ -1019,7 +1076,7 @@ export default function ImageEditorPage() {
           </div>
 
           <main className="flex-grow flex items-center justify-center bg-background/80 overflow-auto p-4">
-             <div ref={canvasRef} className={cn("relative bg-muted/20 shadow-lg bg-white origin-center", activeTool === 'Text' ? 'cursor-text' : 'cursor-crosshair')} onMouseDown={handleMouseDown} onMouseMove={handleMouseMove} onMouseUp={handleMouseUpWithHistory} onMouseLeave={handleMouseUp} style={{ width: `${canvasDimensions.width}px`, height: `${canvasDimensions.height}px`, transform: `scale(${zoom})` }}>
+             <div ref={canvasRef} className={cn("relative bg-muted/20 shadow-lg bg-white origin-center", activeTool === 'Text' ? 'cursor-text' : (activeTool === 'Brush' ? 'cursor-crosshair' : 'cursor-default'))} onMouseDown={handleMouseDown} onMouseMove={handleMouseMove} onMouseUp={handleMouseUpWithHistory} onMouseLeave={handleMouseUp} style={{ width: `${canvasDimensions.width}px`, height: `${canvasDimensions.height}px`, transform: `scale(${zoom})` }}>
                 {imageUrl && (
                   <Image
                     src={imageUrl}
@@ -1034,6 +1091,13 @@ export default function ImageEditorPage() {
                   />
                 )}
                 {!imageUrl && <div className="w-full h-full bg-white"/>}
+
+                <canvas 
+                    ref={drawingCanvasRef}
+                    className="absolute top-0 left-0 w-full h-full pointer-events-none"
+                    width={canvasDimensions.width}
+                    height={canvasDimensions.height}
+                />
 
                 {renderCanvasOverlays()}
 
@@ -1065,7 +1129,3 @@ export default function ImageEditorPage() {
     </div>
   );
 }
-
-
-
-
