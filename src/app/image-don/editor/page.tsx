@@ -84,7 +84,7 @@ import { resizeImage } from '@/ai/flows/resize-image';
 
 const selectionTools = [
   { icon: Move, name: 'Move', shortcut: 'V' },
-  { icon: BoxSelect, name: 'Marquee', shortcut: 'M' },
+  { icon: BoxSelect, name: 'Auto cut', shortcut: 'M' },
   { icon: Crop, name: 'Crop', shortcut: 'C' },
 ];
 
@@ -490,7 +490,7 @@ export default function ImageEditorPage() {
       const x = (e.clientX - rect.left) / zoom;
       const y = (e.clientY - rect.top) / zoom;
 
-      if (['Marquee', 'Crop'].includes(activeTool)) {
+      if (['Auto cut', 'Crop'].includes(activeTool)) {
           setIsSelecting(true);
           setStartPoint({ x, y });
           setSelectionRect({ x, y, width: 0, height: 0 });
@@ -540,7 +540,7 @@ export default function ImageEditorPage() {
             setIsSelecting(false);
             setStartPoint(null);
             if (selectionRect.width > 5 || selectionRect.height > 5) {
-                if (activeTool === 'Marquee') {
+                if (activeTool === 'Auto cut') {
                     const selectionPrompt = `The user selected a rectangular area from (${Math.round(selectionRect.x)}, ${Math.round(selectionRect.y)}) to (${Math.round(selectionRect.x + selectionRect.width)}, ${Math.round(selectionRect.y + selectionRect.height)}).`;
                     runAiSmartSelection(`${selectionPrompt} Select the main subject within this area and make the background transparent.`);
                     setSelectionRect(null);
@@ -1065,6 +1065,7 @@ export default function ImageEditorPage() {
     </div>
   );
 }
+
 
 
 
