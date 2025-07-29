@@ -1,7 +1,7 @@
 // src/app/music-don/page.tsx
 'use client';
 
-import {useState, useRef, useEffect, MouseEvent as ReactMouseEvent} from 'react';
+import {useState, useRef, useEffect, MouseEvent as ReactMouseEvent, useCallback} from 'react';
 import {Header} from '@/components/layout/Header';
 import {Footer} from '@/components/layout/Footer';
 import {Button} from '@/components/ui/button';
@@ -91,9 +91,15 @@ export default function MusicDonPage() {
   const masterGainRef = useRef<GainNode | null>(null);
   
   const [eqGains, setEqGains] = useState<number[]>(eqBands.map(() => 0)));
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const playheadRef = useRef<HTMLDivElement>(null);
+  const animationFrameRef = useRef<number>();
+  const playingSourcesRef = useRef<AudioBufferSourceNode[]>([]);
+  const playbackStartTimeRef = useRef(0);
+  const pauseTimeRef = useRef(0);
 
   useEffect(() => {
-    // Initialize AudioContext on client-side
     const context = new (window.AudioContext || (window as any).webkitAudioContext)();
     audioContextRef.current = context;
 
@@ -108,11 +114,13 @@ export default function MusicDonPage() {
         return filter;
     });
 
-    // Chain the filters and connect to master gain
+    filters.forEach((filter, index) => {
+        if (index > 0) {
+            filters[index - 1].connect(filter);
+        }
+    });
+
     masterGainRef.current.connect(filters[0]);
-    for(let i = 0; i < filters.length - 1; i++) {
-        filters[i].connect(filters[i+1]);
-    }
     filters[filters.length - 1].connect(context.destination);
     
     eqNodesRef.current = filters;
@@ -120,7 +128,6 @@ export default function MusicDonPage() {
     return () => {
         context.close();
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const handleEqChange = (index: number, value: number) => {
@@ -128,9 +135,7 @@ export default function MusicDonPage() {
       const newGains = [...eqGains];
       newGains[index] = value;
       setEqGains(newGains);
-      // The gain value for the BiquadFilter is in decibels (dB)
-      // A slider from -20 to 20 is a reasonable range
-      eqNodesRef.current[index].gain.value = value;
+      eqNodesRef.current[index].gain.setValueAtTime(value, audioContextRef.current!.currentTime);
     }
   }
 
@@ -353,8 +358,6 @@ export default function MusicDonPage() {
     }
   };
 
-  // This function converts an AudioBuffer to a WAV file (as an ArrayBuffer)
-  // Author: @matt-diamond, with modifications.
   const bufferToWav = (buffer: AudioBuffer) => {
     const numOfChan = buffer.numberOfChannels,
           length = buffer.length * numOfChan * 2 + 44,
@@ -366,11 +369,9 @@ export default function MusicDonPage() {
     let offset = 0,
         pos = 0;
 
-    // write WAVE header
     setUint32(0x46464952);                         // "RIFF"
     setUint32(length - 8);                         // file length - 8
     setUint32(0x45564157);                         // "WAVE"
-
     setUint32(0x20746d66);                         // "fmt " chunk
     setUint32(16);                                 // length = 16
     setUint16(1);                                  // PCM (uncompressed)
@@ -379,7 +380,6 @@ export default function MusicDonPage() {
     setUint32(sampleRate * 2 * numOfChan);         // avg. bytes/sec
     setUint16(numOfChan * 2);                      // block-align
     setUint16(16);                                 // 16-bit
-
     setUint32(0x61746164);                         // "data" - chunk
     setUint32(length - pos - 4);                   // chunk length
 
@@ -393,25 +393,24 @@ export default function MusicDonPage() {
       pos += 4;
     }
 
-    // write interleaved data
     for(let i = 0; i < buffer.numberOfChannels; i++) {
         channels.push(buffer.getChannelData(i));
     }
 
     while(pos < length) {
-      for(let i = 0; i < numOfChan; i++) {             // interleave channels
-        let sample = Math.max(-1, Math.min(1, channels[i][offset])); // clamp
-        sample = (0.5 + sample < 0 ? sample * 32768 : sample * 32767) | 0; // scale to 16-bit signed int
-        view.setInt16(pos, sample, true);          // write 16-bit sample
+      for(let i = 0; i < numOfChan; i++) {
+        let sample = Math.max(-1, Math.min(1, channels[i][offset]));
+        sample = (0.5 + sample < 0 ? sample * 32768 : sample * 32767) | 0;
+        view.setInt16(pos, sample, true);
         pos += 2;
       }
-      offset++                                     // next source sample
+      offset++
     }
     
     return wavBuffer;
   }
   
-  const timelineWidth = 1000; // pixels
+  const timelineWidth = 1000;
   const totalSeconds = 60;
   const pixelsPerSecond = timelineWidth / totalSeconds;
   
@@ -451,12 +450,96 @@ export default function MusicDonPage() {
   const handleTimelineMouseUp = () => {
       setIsTrimming(null);
   };
+  
+  const updatePlayhead = useCallback(() => {
+    if (!isPlaying) return;
+    const elapsedTime = audioContextRef.current!.currentTime - playbackStartTimeRef.current;
+    const newCurrentTime = pauseTimeRef.current + elapsedTime;
+    setCurrentTime(newCurrentTime);
+
+    if (playheadRef.current) {
+        playheadRef.current.style.left = `${newCurrentTime * pixelsPerSecond}px`;
+    }
+    animationFrameRef.current = requestAnimationFrame(updatePlayhead);
+  }, [isPlaying, pixelsPerSecond]);
+
+
+  const handlePlay = () => {
+    if (isPlaying || !audioContextRef.current) return;
+    
+    audioContextRef.current.resume();
+    setIsPlaying(true);
+    playbackStartTimeRef.current = audioContextRef.current.currentTime;
+
+    const soloTrack = tracks.find(t => t.isSolo);
+    const tracksToPlay = soloTrack ? [soloTrack] : tracks.filter(t => !t.isMuted);
+
+    tracksToPlay.forEach(track => {
+      track.clips.forEach(clip => {
+        if (clip.buffer && clip.end > pauseTimeRef.current) {
+          const source = audioContextRef.current!.createBufferSource();
+          source.buffer = clip.buffer;
+          
+          const trackGainNode = audioContextRef.current!.createGain();
+          trackGainNode.gain.value = track.volume / 100;
+          trackGainNode.connect(masterGainRef.current!);
+          source.connect(trackGainNode);
+          
+          const offset = Math.max(0, pauseTimeRef.current - clip.start);
+          const when = clip.start - pauseTimeRef.current;
+          
+          source.start(Math.max(0, when), offset);
+          playingSourcesRef.current.push(source);
+        }
+      });
+    });
+
+    animationFrameRef.current = requestAnimationFrame(updatePlayhead);
+  };
+  
+  const handlePause = () => {
+    if (!isPlaying || !audioContextRef.current) return;
+    
+    setIsPlaying(false);
+    pauseTimeRef.current += audioContextRef.current.currentTime - playbackStartTimeRef.current;
+    
+    playingSourcesRef.current.forEach(source => source.stop());
+    playingSourcesRef.current = [];
+
+    if(animationFrameRef.current) {
+        cancelAnimationFrame(animationFrameRef.current);
+    }
+  };
+
+  const handleRewind = () => {
+    const newTime = Math.max(0, currentTime - 5);
+    setCurrentTime(newTime);
+    pauseTimeRef.current = newTime;
+    if (playheadRef.current) {
+      playheadRef.current.style.left = `${newTime * pixelsPerSecond}px`;
+    }
+  };
+
+  const handleFastForward = () => {
+    const newTime = Math.min(totalSeconds, currentTime + 5);
+    setCurrentTime(newTime);
+    pauseTimeRef.current = newTime;
+     if (playheadRef.current) {
+      playheadRef.current.style.left = `${newTime * pixelsPerSecond}px`;
+    }
+  };
+
+  const formatTime = (timeInSeconds: number) => {
+    const minutes = Math.floor(timeInSeconds / 60);
+    const seconds = Math.floor(timeInSeconds % 60);
+    const milliseconds = Math.floor((timeInSeconds * 1000) % 1000);
+    return `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}:${milliseconds.toString().padStart(3, '0')}`;
+  }
 
   return (
     <div className="flex flex-col min-h-screen bg-background text-foreground">
       <Header />
       <main className="flex-grow flex flex-col p-4 gap-4 pt-24" onMouseMove={handleTimelineMouseMove} onMouseUp={handleTimelineMouseUp} onMouseLeave={handleTimelineMouseUp}>
-        {/* Toolbar */}
         <Card className="bg-card/80">
           <CardContent className="p-2 flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -469,17 +552,17 @@ export default function MusicDonPage() {
               </Button>
             </div>
             <div className="flex items-center gap-2">
-              <Button variant="ghost" size="icon"><Rewind /></Button>
-              <Button variant="ghost" size="icon" className="w-12 h-12 bg-primary/20 text-primary hover:bg-primary/30"><Play className="w-8 h-8" /></Button>
-              <Button variant="ghost" size="icon"><Pause/></Button>
-              <Button variant="ghost" size="icon"><FastForward /></Button>
+              <Button variant="ghost" size="icon" onClick={handleRewind}><Rewind /></Button>
+              <Button variant="ghost" size="icon" className="w-12 h-12 bg-primary/20 text-primary hover:bg-primary/30" onClick={isPlaying ? handlePause : handlePlay}>
+                {isPlaying ? <Pause className="w-8 h-8" /> : <Play className="w-8 h-8" />}
+              </Button>
+              <Button variant="ghost" size="icon" onClick={handleFastForward}><FastForward /></Button>
             </div>
-            <div className="text-2xl font-mono">00:00:00</div>
+            <div className="text-2xl font-mono w-32 text-center">{formatTime(currentTime)}</div>
           </CardContent>
         </Card>
 
         <div className="flex-grow flex gap-4">
-          {/* Track List */}
           <div className="w-64 flex flex-col gap-2">
             {tracks.map((track, trackIndex) => (
                 <Card 
@@ -492,28 +575,26 @@ export default function MusicDonPage() {
                 >
                     <p className="font-bold truncate">{track.name}</p>
                     <div className="flex items-center gap-2">
-                        <Button size="sm" variant={track.isMuted ? 'destructive' : 'outline'}>M</Button>
-                        <Button size="sm" variant={track.isSolo ? 'accent' : 'outline'}>S</Button>
+                        <Button size="sm" variant={track.isMuted ? 'destructive' : 'outline'} onClick={(e) => { e.stopPropagation(); setTracks(tracks.map(t => t.id === track.id ? {...t, isMuted: !t.isMuted} : t))}}>M</Button>
+                        <Button size="sm" variant={track.isSolo ? 'accent' : 'outline'} onClick={(e) => { e.stopPropagation(); setTracks(tracks.map(t => t.id === track.id ? {...t, isSolo: !t.isSolo} : t))}}>S</Button>
                         <Volume2 className="text-muted-foreground" />
-                        <Slider defaultValue={[track.volume]} max={100} step={1} className="w-full" />
+                        <Slider value={[track.volume]} onValueChange={(v) => setTracks(tracks.map(t => t.id === track.id ? {...t, volume: v[0]} : t))} max={100} step={1} className="w-full" />
                     </div>
                 </Card>
             ))}
-             <Button variant="outline" className="w-full mt-2"><Plus className="mr-2"/> Add Track</Button>
+             <Button variant="outline" className="w-full mt-2" onClick={() => setTracks(prev => [...prev, {id: Date.now(), name: `Track ${prev.length + 1}`, clips: [], volume: 80, isMuted: false, isSolo: false}])}><Plus className="mr-2"/> Add Track</Button>
           </div>
 
-          {/* Timeline */}
           <Card className="flex-grow bg-card/50 p-2 overflow-x-auto">
              <div ref={timelineRef} className="relative" style={{width: `${timelineWidth}px`}}>
-                {/* Time Ruler */}
                 <div className="h-6 flex items-center border-b border-border">
                   {Array.from({ length: totalSeconds / 5 + 1 }).map((_, i) => (
-                    <div key={i} className="text-xs text-muted-foreground w-20 text-left border-l border-border/50 pl-1">
+                    <div key={i} className="text-xs text-muted-foreground w-20 text-left border-l border-border/50 pl-1" style={{ width: `${pixelsPerSecond * 5}px`}}>
                       {i * 5}s
                     </div>
                   ))}
                 </div>
-                {/* Tracks Container */}
+                <div ref={playheadRef} className="absolute top-6 bottom-0 w-0.5 bg-red-500 z-20" style={{ left: '0px' }} />
                 <div className="space-y-2 mt-2">
                    {tracks.map(track => (
                     <div 
@@ -529,8 +610,8 @@ export default function MusicDonPage() {
                            key={clip.id}
                            className="absolute h-full bg-primary/50 border border-primary rounded-md p-2 overflow-hidden flex items-center group"
                            style={{
-                              left: `${(clip.start / totalSeconds) * timelineWidth}px`,
-                              width: `${((clip.end - clip.start) / totalSeconds) * timelineWidth}px`
+                              left: `${clip.start * pixelsPerSecond}px`,
+                              width: `${(clip.end - clip.start) * pixelsPerSecond}px`
                            }}
                         >
                             <div 
@@ -551,7 +632,6 @@ export default function MusicDonPage() {
           </Card>
         </div>
 
-        {/* Master EQ Panel */}
         <Card className="bg-card/80">
            <CardHeader>
               <CardTitle className="flex items-center gap-2 text-lg"><SlidersHorizontal/> Master Equalizer</CardTitle>
