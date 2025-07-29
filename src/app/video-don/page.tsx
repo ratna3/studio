@@ -104,8 +104,8 @@ export default function VideoDonPage() {
   const playheadRef = useRef<HTMLDivElement>(null);
   const animationFrameRef = useRef<number>();
 
-  const [isMovingClip, setIsMovingClip] = useState<{ clipId: string; startX: number; originalStart: number } | null>(null);
-  const [isTrimmingClip, setIsTrimmingClip] = useState<{ clipId: string; handle: 'start' | 'end'; originalStart: number; originalEnd: number; } | null>(null);
+  const [isMovingClip, setIsMovingClip] = useState<{ clipId: string; startX: number; originalStart: number, trackId: string } | null>(null);
+  const [isTrimmingClip, setIsTrimmingClip] = useState<{ clipId: string; handle: 'start' | 'end'; originalStart: number; originalEnd: number; originalClipStart: number; } | null>(null);
   
   const [history, setHistory] = useState<EditorState[]>([]);
   const [historyIndex, setHistoryIndex] = useState(-1);
@@ -196,14 +196,15 @@ const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
         mediaElement.onloadedmetadata = () => {
           newAsset.duration = mediaElement.duration;
           setAssets(prev => [...prev, newAsset]);
+          recordHistory();
         };
       } else {
           newAsset.duration = 5; // Default 5s duration for images
           setAssets(prev => [...prev, newAsset]);
+          recordHistory();
       }
     });
     toast({ title: `${files.length} file(s) added to media bin.` });
-    recordHistory();
   };
   
   const handleAddToTimeline = (asset: Asset) => {
@@ -211,8 +212,15 @@ const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     let targetTrack = tracks.find(t => t.type === targetTrackType && !t.locked);
     
     if(!targetTrack) {
-        toast({ variant: 'destructive', title: 'No suitable track', description: `Add or unlock a ${targetTrackType} track.`});
-        return;
+        targetTrack = tracks.find(t => t.type === targetTrackType);
+        if(!targetTrack) {
+            toast({ variant: 'destructive', title: 'No suitable track', description: `Add a ${targetTrackType} track.`});
+            return;
+        }
+        if (targetTrack.locked) {
+            toast({ variant: 'destructive', title: 'Track locked', description: `Please unlock "${targetTrack.name}" to add clips.`});
+            return;
+        }
     }
 
     const newClip: TimelineClip = {
@@ -240,7 +248,7 @@ const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
           visible: true,
           locked: false
       };
-      setTracks(prev => [...prev, newTrack]);
+      setTracks(prev => [newTrack, ...prev]);
       recordHistory();
   }
 
@@ -277,81 +285,73 @@ const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
   };
 
   const updatePlaybackTime = useCallback(() => {
-    if (isPlaying && programMonitorRef.current) {
-        const newTime = programMonitorRef.current.currentTime;
-        setCurrentTime(newTime);
-        if (newTime >= totalDuration) {
-            handlePlayPause(); // Stop playback
-            programMonitorRef.current.currentTime = 0;
-            setCurrentTime(0);
-        } else {
-            animationFrameRef.current = requestAnimationFrame(updatePlaybackTime);
-        }
+    const videoElement = programMonitorRef.current;
+    if (isPlaying && videoElement) {
+        setCurrentTime(videoElement.currentTime);
+        animationFrameRef.current = requestAnimationFrame(updatePlaybackTime);
     }
-  }, [isPlaying, totalDuration]);
+  }, [isPlaying]);
 
+  const handlePlayPause = useCallback(() => {
+    const videoElement = programMonitorRef.current;
+    if (!videoElement) return;
 
-  const handlePlayPause = () => {
     if (isPlaying) {
-      programMonitorRef.current?.pause();
+      videoElement.pause();
       setIsPlaying(false);
       if (animationFrameRef.current) {
         cancelAnimationFrame(animationFrameRef.current);
       }
     } else {
-      if (programMonitorRef.current) {
-        if(programMonitorRef.current.currentTime >= totalDuration) {
-          programMonitorRef.current.currentTime = 0;
-        }
-        programMonitorRef.current?.play();
+      videoElement.play().then(() => {
         setIsPlaying(true);
         animationFrameRef.current = requestAnimationFrame(updatePlaybackTime);
-      }
+      }).catch(e => {
+        console.error("Playback failed", e);
+        setIsPlaying(false);
+      });
     }
-  };
-  
-  const setupAndPlay = () => {
+  }, [isPlaying, updatePlaybackTime]);
+
+  const syncPlayhead = useCallback(() => {
     const videoElement = programMonitorRef.current;
     if (!videoElement) return;
 
-    // For simplicity, we'll use the first visible video clip at the current time as the source
-    // A more complex implementation would composite multiple video layers
-    const currentVideoClip = tracks
+    const activeVideoClip = tracks
         .filter(t => t.type === 'video' && t.visible)
         .flatMap(t => t.clips)
-        .find(c => currentTime >= c.start && currentTime <= c.end);
+        .find(c => currentTime >= c.start && currentTime < c.end);
+
+    const asset = activeVideoClip ? assets.find(a => a.id === activeVideoClip.assetId) : null;
     
-    const asset = currentVideoClip ? assets.find(a => a.id === currentVideoClip.assetId) : null;
-
-    if(asset && videoElement.src !== asset.url) {
-      videoElement.src = asset.url;
-    }
-
-    if (currentVideoClip && asset) {
-        const timeInClip = currentTime - currentVideoClip.start + currentVideoClip.clipStart;
-        if(Math.abs(videoElement.currentTime - timeInClip) > 0.1) {
-            videoElement.currentTime = timeInClip;
+    if (asset && asset.type === 'video') {
+        if(videoElement.src !== asset.url) {
+            videoElement.src = asset.url;
         }
+        const timeWithinClip = currentTime - activeVideoClip.start + activeVideoClip.clipStart;
+        if (Math.abs(videoElement.currentTime - timeWithinClip) > 0.15) {
+            videoElement.currentTime = timeWithinClip;
+        }
+    } else {
+        videoElement.src = "";
     }
-    handlePlayPause();
-  }
+  }, [assets, tracks, currentTime]);
+
+  useEffect(() => {
+    syncPlayhead();
+  }, [currentTime, syncPlayhead]);
 
   useEffect(() => {
     const videoEl = programMonitorRef.current;
     if (!videoEl) return;
-
-    const handleTimeUpdate = () => setCurrentTime(videoEl.currentTime);
-    const handleEnded = () => setIsPlaying(false);
-
-    videoEl.addEventListener('timeupdate', handleTimeUpdate);
+    const handleEnded = () => {
+        setIsPlaying(false);
+        if (animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current);
+    }
     videoEl.addEventListener('ended', handleEnded);
-
     return () => {
-      videoEl.removeEventListener('timeupdate', handleTimeUpdate);
       videoEl.removeEventListener('ended', handleEnded);
-      if (animationFrameRef.current) {
-        cancelAnimationFrame(animationFrameRef.current);
-      }
+      if (animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current);
     };
   }, []);
 
@@ -360,58 +360,66 @@ const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const timelineRect = timelineContainerRef.current.getBoundingClientRect();
     const clickX = event.clientX - timelineRect.left;
     const newTime = (timelineContainerRef.current.scrollLeft + clickX) / (PIXELS_PER_SECOND * zoom);
-    
-    if (programMonitorRef.current) {
-        programMonitorRef.current.currentTime = newTime;
-        setCurrentTime(newTime);
-    }
+    setCurrentTime(Math.max(0, Math.min(newTime, totalDuration)));
   };
 
   const handleClipMouseDown = (e: ReactMouseEvent, clip: TimelineClip, track: TimelineTrack) => {
     if (track.locked || activeTool !== 'hand') return;
     e.stopPropagation();
     setSelectedClipId(clip.id);
-    const startX = e.clientX;
-    setIsMovingClip({ clipId: clip.id, startX, originalStart: clip.start });
+    setIsMovingClip({ clipId: clip.id, startX: e.clientX, originalStart: clip.start, trackId: track.id });
   };
 
   const handleTrimMouseDown = (e: ReactMouseEvent, clip: TimelineClip, track: TimelineTrack, handle: 'start' | 'end') => {
     if (track.locked || activeTool !== 'hand') return;
     e.stopPropagation();
     setSelectedClipId(clip.id);
-    setIsTrimmingClip({ clipId: clip.id, handle, originalStart: clip.start, originalEnd: clip.end });
+    setIsTrimmingClip({ clipId: clip.id, handle, originalStart: clip.start, originalEnd: clip.end, originalClipStart: clip.clipStart });
   };
   
   const handleTimelineMouseMove = (e: ReactMouseEvent) => {
+    const timeline = timelineContainerRef.current;
+    if (!timeline) return;
+
     if (isMovingClip) {
         const dx = e.clientX - isMovingClip.startX;
         const dSeconds = dx / (PIXELS_PER_SECOND * zoom);
-        setTracks(prevTracks => prevTracks.map(track => ({
-            ...track,
-            clips: track.clips.map(c => {
-                if (c.id === isMovingClip.clipId) {
-                    const duration = c.end - c.start;
-                    const newStart = Math.max(0, isMovingClip.originalStart + dSeconds);
-                    return { ...c, start: newStart, end: newStart + duration };
-                }
-                return c;
-            })
-        })));
+        setTracks(prevTracks => prevTracks.map(track => {
+            if (track.id !== isMovingClip.trackId) return track;
+            return {
+                ...track,
+                clips: track.clips.map(c => {
+                    if (c.id === isMovingClip.clipId) {
+                        const duration = c.end - c.start;
+                        const newStart = Math.max(0, isMovingClip.originalStart + dSeconds);
+                        return { ...c, start: newStart, end: newStart + duration };
+                    }
+                    return c;
+                })
+            }
+        }));
     } else if (isTrimmingClip) {
-        if (!timelineContainerRef.current) return;
-        const rect = timelineContainerRef.current.getBoundingClientRect();
-        const mouseX = e.clientX - rect.left;
-        const newTime = (timelineContainerRef.current.scrollLeft + mouseX) / (PIXELS_PER_SECOND * zoom);
+        const asset = assets.find(a => a.id === selectedClip?.assetId);
+        if (!asset || !asset.duration) return;
+
+        const timelineRect = timeline.getBoundingClientRect();
+        const mouseX = e.clientX - timelineRect.left;
+        const newTime = (timeline.scrollLeft + mouseX) / (PIXELS_PER_SECOND * zoom);
         
         setTracks(prevTracks => prevTracks.map(track => ({
             ...track,
             clips: track.clips.map(c => {
                 if (c.id === isTrimmingClip.clipId) {
                     if (isTrimmingClip.handle === 'start') {
+                        const startDiff = newTime - isTrimmingClip.originalStart;
                         const newStart = Math.max(0, Math.min(newTime, isTrimmingClip.originalEnd - 0.1));
-                        return { ...c, start: newStart };
-                    } else {
+                        const newClipStart = Math.min(isTrimmingClip.originalClipStart + startDiff, asset.duration - 0.1);
+                        if(isTrimmingClip.originalClipStart + startDiff < 0) return c;
+                        return { ...c, start: newStart, clipStart: newClipStart };
+                    } else { // handle === 'end'
                         const newEnd = Math.max(newTime, isTrimmingClip.originalStart + 0.1);
+                        const newDuration = newEnd - c.start;
+                        if (c.clipStart + newDuration > asset.duration) return c;
                         return { ...c, end: newEnd };
                     }
                 }
@@ -483,7 +491,7 @@ const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
       />
       <Header />
       <div className="flex-grow flex flex-col pt-16">
-        <main className="flex-grow flex flex-row gap-2 p-2" onMouseMove={handleTimelineMouseMove} onMouseUp={handleTimelineMouseUp}>
+        <main className="flex-grow flex flex-row gap-2 p-2" onMouseMove={handleTimelineMouseMove} onMouseUp={handleTimelineMouseUp} onMouseLeave={handleTimelineMouseUp}>
           {/* Left Panels */}
           <div className="flex flex-col w-1/4 gap-2">
             <Card className="flex-grow flex flex-col">
@@ -528,26 +536,28 @@ const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
                   <CardTitle className="text-base">Program</CardTitle>
                 </CardHeader>
                 <CardContent className="p-0 bg-black flex items-center justify-center aspect-video relative">
-                  <video ref={programMonitorRef} className="w-full h-full" muted />
-                  {/* Overlay for images */}
+                  <video ref={programMonitorRef} className="w-full h-full" />
+                  {/* Overlay for images and transformed videos */}
                    {tracks.filter(t => t.type === 'video' && t.visible).flatMap(t => t.clips).map(clip => {
                        const asset = assets.find(a => a.id === clip.assetId);
-                       if (!asset || asset.type !== 'image' || currentTime < clip.start || currentTime > clip.end) return null;
-                       return (
-                           <img
-                            key={clip.id}
-                            src={asset.url}
-                            alt={asset.name}
-                            style={{
-                                position: 'absolute',
-                                opacity: clip.properties.opacity / 100,
-                                transform: `scale(${clip.properties.scale}) translate(${clip.properties.position.x}px, ${clip.properties.position.y}px)`,
-                                width: '100%',
-                                height: '100%',
-                                objectFit: 'contain'
-                            }}
-                           />
-                       )
+                       if (!asset || currentTime < clip.start || currentTime > clip.end) return null;
+                       
+                       const commonStyle: React.CSSProperties = {
+                           position: 'absolute',
+                           opacity: clip.properties.opacity / 100,
+                           transform: `scale(${clip.properties.scale}) translate(${clip.properties.position.x}px, ${clip.properties.position.y}px)`,
+                           width: '100%',
+                           height: '100%',
+                           objectFit: 'contain'
+                       };
+
+                       if(asset.type === 'image') {
+                           return <img key={clip.id} src={asset.url} alt={asset.name} style={commonStyle} />
+                       }
+
+                       // For video transformations (handled by the main video element's CSS filters if needed)
+                       // You could add a div overlay for filters here if needed
+                       return null;
                    })}
                 </CardContent>
               </Card>
@@ -573,7 +583,7 @@ const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
                 <div className="flex items-center gap-2">
                    <Button size="icon" variant="ghost" className="w-8 h-8" onClick={handleUndo} disabled={historyIndex <= 0}><Undo2 className="w-4 h-4" /></Button>
                    <Button size="icon" variant="ghost" className="w-8 h-8" onClick={handleRedo} disabled={historyIndex >= history.length - 1}><Redo2 className="w-4 h-4" /></Button>
-                  <Button size="icon" variant="ghost" className="w-8 h-8" onClick={setupAndPlay}>
+                  <Button size="icon" variant="ghost" className="w-8 h-8" onClick={handlePlayPause}>
                     {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
                   </Button>
                   <Button size="icon" variant={activeTool === 'razor' ? 'secondary' : 'ghost'} className="w-8 h-8" onClick={() => setActiveTool('razor')}>
@@ -648,10 +658,17 @@ const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
                                                 width: `${(clip.end - clip.start) * PIXELS_PER_SECOND * zoom}px`,
                                             }}
                                             onClick={(e) => {
-                                                if (activeTool === 'razor') handleRazorClick(e, clip);
-                                                else setSelectedClipId(clip.id);
+                                                if (activeTool === 'razor') {
+                                                    handleRazorClick(e, clip);
+                                                } else {
+                                                    setSelectedClipId(clip.id);
+                                                }
                                             }}
-                                            onMouseDown={(e) => handleClipMouseDown(e, clip, track)}
+                                            onMouseDown={(e) => {
+                                                if (activeTool === 'hand') {
+                                                    handleClipMouseDown(e, clip, track);
+                                                }
+                                            }}
                                         >
                                             <div onMouseDown={(e) => handleTrimMouseDown(e, clip, track, 'start')} className="absolute left-0 top-0 h-full w-2 cursor-ew-resize z-20" />
                                             <p className="text-xs text-primary-foreground truncate pointer-events-none">{asset?.name}</p>
