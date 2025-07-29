@@ -3,7 +3,7 @@
 
 import {useState, useRef, useEffect, MouseEvent as ReactMouseEvent, useCallback} from 'react';
 import {Header} from '@/components/layout/Header';
-import {Footer} from '@/components/layout/Footer';
+import {Footer}from '@/components/layout/Footer';
 import {Button} from '@/components/ui/button';
 import {Card, CardContent, CardHeader, CardTitle} from '@/components/ui/card';
 import {
@@ -24,6 +24,8 @@ import {
   Waves,
   Music4,
   Trash2,
+  VolumeX,
+  Headphones,
 } from 'lucide-react';
 import {useToast} from '@/hooks/use-toast';
 import { musicGeneration } from '@/ai/flows/music-generation';
@@ -89,7 +91,7 @@ export default function MusicDonPage() {
   const timelineRef = useRef<HTMLDivElement>(null);
   const [isTrimming, setIsTrimming] = useState<{clipId: string, handle: 'start' | 'end'} | null>(null);
   const [isMoving, setIsMoving] = useState<{clipId: string, trackId: number, startX: number, originalStart: number} | null>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   
   const audioContextRef = useRef<AudioContext | null>(null);
   const masterGainRef = useRef<GainNode | null>(null);
@@ -153,7 +155,7 @@ export default function MusicDonPage() {
         window.removeEventListener('keydown', handleKeyDown);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedClipId]);
+  }, []);
 
   const handleEqChange = (band: 'bass' | 'mid' | 'treble', value: number) => {
     setEq(prev => ({ ...prev, [band]: value }));
@@ -293,13 +295,6 @@ export default function MusicDonPage() {
     const file = event.target.files?.[0];
     if (file) {
         const url = URL.createObjectURL(file);
-        const audioBuffer = await loadAudioToBuffer(url);
-        if (audioBuffer) {
-          const newDuration = audioBuffer.duration;
-          if (newDuration > totalDuration) {
-            setTotalDuration(Math.ceil(newDuration) + 20);
-          }
-        }
         await addClipToTrack({
             url: url,
             name: file.name,
@@ -477,70 +472,60 @@ export default function MusicDonPage() {
     const mouseX = e.clientX - timelineRect.left;
 
     if (isTrimming) {
-        const newTime = mouseX / PIXELS_PER_SECOND;
-        setTracks(currentTracks => 
-          currentTracks.map(track => ({
-            ...track,
-            clips: track.clips.map(clip => {
-              if (clip.id === isTrimming.clipId) {
-                const newClip = { ...clip };
-                if (isTrimming.handle === 'start') {
-                  const originalEnd = newClip.end;
-                  const duration = originalEnd - newClip.start;
-                  newClip.start = Math.max(0, newTime);
-                  if (newClip.start >= originalEnd) newClip.start = originalEnd - 0.1;
-                   // Adjust end to maintain duration
-                  newClip.end = newClip.start + duration;
-                } else {
-                  newClip.end = Math.max(newClip.start + 0.1, newTime);
-                }
-                return newClip;
+      const newTime = mouseX / PIXELS_PER_SECOND;
+      setTracks(currentTracks =>
+        currentTracks.map(track => ({
+          ...track,
+          clips: track.clips.map(clip => {
+            if (clip.id === isTrimming.clipId) {
+              const newClip = { ...clip };
+              if (isTrimming.handle === 'start') {
+                const originalEnd = newClip.end;
+                newClip.start = Math.max(0, newTime);
+                if (newClip.start >= originalEnd) newClip.start = originalEnd - 0.1;
+              } else {
+                newClip.end = Math.max(newClip.start + 0.1, newTime);
               }
-              return clip;
-            })
-          }))
-        );
-    } else if (isMoving) {
-        const dx = e.clientX - isMoving.startX;
-        const dSeconds = dx / PIXELS_PER_SECOND;
-        setTracks(currentTracks => currentTracks.map(track => {
-            if (track.id === isMoving.trackId) {
-                return {
-                    ...track,
-                    clips: track.clips.map(clip => {
-                        if (clip.id === isMoving.clipId) {
-                            const duration = clip.end - clip.start;
-                            const newStart = Math.max(0, isMoving.originalStart + dSeconds);
-                            return { ...clip, start: newStart, end: newStart + duration };
-                        }
-                        return clip;
-                    })
-                }
+              return newClip;
             }
-            return track;
-        }));
+            return clip;
+          }),
+        }))
+      );
+    } else if (isMoving) {
+      const dx = e.clientX - isMoving.startX;
+      const dSeconds = dx / PIXELS_PER_SECOND;
+      setTracks(currentTracks =>
+        currentTracks.map(track => {
+          if (track.id === isMoving.trackId) {
+            return {
+              ...track,
+              clips: track.clips.map(clip => {
+                if (clip.id === isMoving.clipId) {
+                  const duration = clip.end - clip.start;
+                  const newStart = Math.max(0, isMoving.originalStart + dSeconds);
+                  return { ...clip, start: newStart, end: newStart + duration };
+                }
+                return clip;
+              }),
+            };
+          }
+          return track;
+        })
+      );
     }
   };
 
   const handleTimelineMouseUp = () => {
-      if (isTrimming) {
+    if (isTrimming) {
         setIsTrimming(null);
       }
       if (isMoving) {
           const { clipId, trackId } = isMoving;
           const track = tracks.find(t => t.id === trackId);
           const clip = track?.clips.find(c => c.id === clipId);
-          if (clip) {
-              const duration = clip.buffer?.duration ?? (clip.end - clip.start);
-              const newEnd = clip.start + duration;
-              setTracks(prev => prev.map(t => t.id === trackId ? {
-                  ...t,
-                  clips: t.clips.map(c => c.id === clipId ? {...c, end: newEnd} : c)
-              } : t));
-
-              if (newEnd > totalDuration) {
-                  setTotalDuration(Math.ceil(newEnd) + 20);
-              }
+          if (clip && clip.end > totalDuration) {
+            setTotalDuration(Math.ceil(clip.end) + 20);
           }
           setIsMoving(null);
       }
@@ -793,16 +778,16 @@ export default function MusicDonPage() {
 
         <div className="flex-grow flex gap-4">
           <div className="w-72 flex flex-col gap-2">
-            {tracks.map((track, trackIndex) => (
+            {tracks.map((track) => (
                 <Card 
                   key={track.id}
                   className={cn(
-                    "p-2 space-y-2 bg-card/80 cursor-pointer relative group",
-                    activeTrackId === track.id && "ring-2 ring-primary"
+                    "p-3 space-y-3 bg-card/80 cursor-pointer relative group border-2 border-transparent",
+                    activeTrackId === track.id && "border-primary/80 bg-primary/10"
                   )}
                   onClick={() => setActiveTrackId(track.id)}
                 >
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-2">
                          {isRenamingTrackId === track.id ? (
                             <input
                                 type="text"
@@ -810,21 +795,43 @@ export default function MusicDonPage() {
                                 onBlur={(e) => handleRenameTrack(track.id, e.target.value)}
                                 onKeyDown={(e) => { if(e.key === 'Enter') handleRenameTrack(track.id, e.currentTarget.value) }}
                                 autoFocus
-                                className="bg-transparent border-b border-primary outline-none font-bold truncate"
+                                className="bg-input border-b border-primary outline-none font-bold truncate w-full"
                             />
                         ) : (
-                            <p className="font-bold truncate" onDoubleClick={() => setIsRenamingTrackId(track.id)}>{track.name}</p>
+                            <p className="font-bold truncate text-sm" onDoubleClick={() => setIsRenamingTrackId(track.id)} title="Double-click to rename">{track.name}</p>
                         )}
-                        <Button variant="ghost" size="icon" className="h-6 w-6 opacity-0 group-hover:opacity-100" onClick={() => handleDeleteTrack(track.id)}>
-                            <Trash2 className="h-4 w-4 text-destructive"/>
+                        <Button variant="ghost" size="icon" className="h-6 w-6 opacity-0 group-hover:opacity-100 flex-shrink-0" onClick={() => handleDeleteTrack(track.id)}>
+                            <Trash2 className="h-4 w-4 text-muted-foreground hover:text-destructive"/>
                         </Button>
                     </div>
 
                     <div className="flex items-center gap-2">
-                        <Button size="sm" variant={track.isMuted ? 'destructive' : 'outline'} onClick={(e) => { e.stopPropagation(); setTracks(tracks.map(t => t.id === track.id ? {...t, isMuted: !t.isMuted} : t))}}>M</Button>
-                        <Button size="sm" variant={track.isSolo ? 'accent' : 'outline'} onClick={(e) => { e.stopPropagation(); setTracks(tracks.map(t => t.id === track.id ? {...t, isSolo: !t.isSolo} : t))}}>S</Button>
-                        <Volume2 className="text-muted-foreground" />
-                        <Slider value={[track.volume]} onValueChange={(v) => setTracks(tracks.map(t => t.id === track.id ? {...t, volume: v[0]} : t))} max={100} step={1} className="w-full" />
+                       <Button 
+                          size="icon" 
+                          variant="outline" 
+                          className={cn("w-8 h-8", track.isMuted && "bg-destructive text-destructive-foreground")}
+                          onClick={(e) => { e.stopPropagation(); setTracks(tracks.map(t => t.id === track.id ? {...t, isMuted: !t.isMuted} : t))}}
+                          title="Mute"
+                        >
+                          <VolumeX/>
+                        </Button>
+                         <Button 
+                           size="icon"
+                           variant="outline"
+                           className={cn("w-8 h-8", track.isSolo && "bg-accent text-accent-foreground")}
+                           onClick={(e) => { e.stopPropagation(); setTracks(tracks.map(t => t.id === track.id ? {...t, isSolo: !t.isSolo} : t))}}
+                           title="Solo"
+                         >
+                           <Headphones/>
+                         </Button>
+                        <Volume2 className="text-muted-foreground flex-shrink-0" />
+                        <Slider 
+                          value={[track.volume]} 
+                          onValueChange={(v) => setTracks(tracks.map(t => t.id === track.id ? {...t, volume: v[0]} : t))} 
+                          max={100} 
+                          step={1} 
+                          className="w-full" 
+                        />
                     </div>
                 </Card>
             ))}
