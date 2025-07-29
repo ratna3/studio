@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from 'react';
 import { MotionWrapper } from "../common/MotionWrapper";
@@ -11,9 +10,8 @@ export interface Feature {
   icon: ReactNode;
   title: string;
   description: string;
-  imageUrl: string;
-  imageHint: string;
   link: string;
+  component: ReactNode;
 }
 
 interface FeatureSectionProps {
@@ -24,7 +22,7 @@ interface FeatureSectionProps {
 }
 
 export const FeatureSection = ({ feature, reverse = false, isLast = false, isIDE = false }: FeatureSectionProps) => {
-  const { icon, title, description, imageUrl, imageHint, link } = feature;
+  const { icon, title, description, link, component } = feature;
 
   return (
     <section id={isIDE ? "ide" : undefined} className="relative flex items-center justify-center overflow-hidden py-24 px-4">
@@ -51,14 +49,7 @@ export const FeatureSection = ({ feature, reverse = false, isLast = false, isIDE
           <div className="w-full md:w-1/2 lg:w-6/12">
             <Link href={link}>
               <div className="relative aspect-video rounded-lg p-2 card-border-glow bg-card/50">
-                 <Image
-                  src={imageUrl}
-                  alt={title}
-                  width={800}
-                  height={600}
-                  data-ai-hint={imageHint}
-                  className="rounded-md object-cover w-full h-full shadow-2xl shadow-primary/10"
-                />
+                 {component}
               </div>
             </Link>
           </div>

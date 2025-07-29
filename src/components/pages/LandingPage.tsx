@@ -4,39 +4,39 @@ import { HeroSection } from "@/components/sections/HeroSection";
 import { FeatureSection, type Feature } from "@/components/sections/FeatureSection";
 import { Code, Image as ImageIcon, Mic, Video } from "lucide-react";
 import Link from "next/link";
+import { AnimatedCode } from "../common/animations/AnimatedCode";
+import { AnimatedImageEditor } from "../common/animations/AnimatedImageEditor";
+import { AnimatedVideoEditor } from "../common/animations/AnimatedVideoEditor";
+import { AnimatedAudioEditor } from "../common/animations/AnimatedAudioEditor";
 
-const features: Feature[] = [
+const features: Omit<Feature, 'imageUrl' | 'imageHint'>[] = [
   {
     icon: <ImageIcon size={32} className="text-primary" />,
     title: "Image Don",
     description: "Experience professional-grade photo editing with a comprehensive suite of tools. From complex layer management to precise color correction and advanced filters, Image Don provides the power and flexibility to bring your creative vision to life.",
-    imageUrl: "https://storage.googleapis.com/maker-studio-project-files-prod/ai-photo-editor/1.png",
-    imageHint: "photo editing interface",
-    link: "/image-don"
+    link: "/image-don",
+    component: <AnimatedImageEditor />
   },
   {
     icon: <Video size={32} className="text-primary" />,
     title: "Video Don",
     description: "Dive into multi-track video editing with a powerful, timeline-based interface. Handle hundreds of video and audio tracks, utilize advanced effects and transitions, and craft compelling stories with the precision of a professional suite.",
-    imageUrl: "https://storage.googleapis.com/maker-studio-project-files-prod/ai-video-editor/1.png",
-    imageHint: "video editing timeline",
-    link: "/video-don"
+    link: "/video-don",
+    component: <AnimatedVideoEditor />
   },
   {
     icon: <Mic size={32} className="text-primary" />,
     title: "Music Don",
     description: "Produce, mix, and master your music with a full-featured digital audio workstation. From composing melodies with a rich set of instruments to arranging complex tracks and exporting in high-quality formats, Music Don is your personal recording studio.",
-    imageUrl: "https://storage.googleapis.com/maker-studio-project-files-prod/ai-music-editor/1.png",
-    imageHint: "audio waveform editor",
-    link: "/music-don"
+    link: "/music-don",
+    component: <AnimatedAudioEditor />
   },
   {
     icon: <Code size={32} className="text-primary" />,
     title: "DON.AI <> Code",
     description: "Supercharge your coding workflow with a powerful AI assistant. Our integrated development environment offers intelligent code completion, in-depth explanations, and automated bug detection to help you write better code, faster.",
-    imageUrl: "https://storage.googleapis.com/maker-studio-project-files-prod/ai-code-editor/1.png",
-    imageHint: "code editor dark",
-    link: "/code-don"
+    link: "/code-don",
+    component: <AnimatedCode />
   },
 ];
 
