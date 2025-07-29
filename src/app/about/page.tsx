@@ -6,7 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import Link from 'next/link';
 import { ArrowRight } from 'lucide-react';
-import Image from 'next/image';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 
 const technologies = [
   'Next.js',
@@ -26,14 +26,10 @@ export default function AboutPage() {
         <Card className="w-full max-w-2xl bg-card/50 card-border-glow">
           <CardHeader className="text-center">
             <div className="flex justify-center mb-4">
-                 <Image
-                    data-ai-hint="developer portrait"
-                    src="https://storage.googleapis.com/studioprod/42409712-4214-4537-8835-360527c739f7.jpeg"
-                    alt="Ratna Kirti"
-                    width={128}
-                    height={128}
-                    className="rounded-full border-4 border-primary"
-                  />
+              <Avatar className="w-32 h-32 border-4 border-primary">
+                <AvatarImage src="https://github.com/shadcn.png" alt="@shadcn" />
+                <AvatarFallback className="text-4xl bg-secondary">RK</AvatarFallback>
+              </Avatar>
             </div>
             <CardTitle className="text-3xl text-primary neon-glow-primary">
               Ratna Kirti
