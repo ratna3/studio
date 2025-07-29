@@ -10,6 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Separator } from '@/components/ui/separator';
 import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 import {
   Menubar,
   MenubarContent,
@@ -65,6 +66,7 @@ import {
   Check,
   XCircle,
   Smile,
+  Wand2,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import Image from 'next/image';
@@ -96,8 +98,9 @@ const textAndShapeTools = [
     { icon: PenTool, name: 'Pen Tool', shortcut: 'P' },
 ]
 
-const stickerTools = [
+const creativeTools = [
     { icon: Smile, name: 'Stickers', shortcut: 'S' },
+    { icon: Wand2, name: 'DON.ai', shortcut: 'A' },
 ];
 
 const navigationTools = [
@@ -172,7 +175,7 @@ interface EditorState {
 }
 
 type Point = { x: number; y: number };
-type ActivePanel = 'layers' | 'text' | 'brightness-contrast' | 'hue-saturation' | 'resize' | 'brush' | 'stickers';
+type ActivePanel = 'layers' | 'text' | 'brightness-contrast' | 'hue-saturation' | 'resize' | 'brush' | 'stickers' | 'don-ai';
 
 const socialMediaPresets = {
   'original': { width: 0, height: 0, name: 'Original Image Size' }, // Placeholder, will be replaced
@@ -218,6 +221,7 @@ export default function ImageEditorPage() {
     const [stickerSearchQuery, setStickerSearchQuery] = useState("");
     const [stickerResults, setStickerResults] = useState<string[]>([]);
     const [isStickerLoading, setIsStickerLoading] = useState(false);
+    const [aiPrompt, setAiPrompt] = useState("");
 
 
     // State for Undo/Redo
@@ -318,6 +322,8 @@ export default function ImageEditorPage() {
             setActivePanel('text');
         } else if (['Stickers'].includes(activeTool)) {
             setActivePanel('stickers');
+        } else if (['DON.ai'].includes(activeTool)) {
+            setActivePanel('don-ai');
         } else if (activePanel !== 'resize' && activePanel !== 'brightness-contrast' && activePanel !== 'hue-saturation') {
             setActivePanel('layers');
         }
@@ -1038,9 +1044,85 @@ export default function ImageEditorPage() {
     }
   };
 
+  const handleAiGeneration = async (mode: 'generate' | 'modify' | 'variation') => {
+    setLoading(true);
+    setLoadingMessage("DON.ai is thinking...");
+    
+    let genPrompt = aiPrompt;
+    let photoDataUri: string | undefined = undefined;
+
+    if(mode === 'modify') {
+        if(!imageUrl) {
+            toast({ variant: 'destructive', title: 'No Image', description: 'Please load an image to modify.' });
+            setLoading(false);
+            return;
+        }
+        photoDataUri = imageUrl;
+    } else if (mode === 'variation') {
+        if(!imageUrl) {
+            toast({ variant: 'destructive', title: 'No Image', description: 'Please load an image to create variations.' });
+            setLoading(false);
+            return;
+        }
+        photoDataUri = imageUrl;
+        genPrompt = `Generate a creative variation of this image, inspired by the following keywords: ${aiPrompt || 'artistic, detailed'}`;
+    }
+
+    try {
+        const result = await imageGeneration({ prompt: genPrompt, photoDataUri });
+        if(result.media) {
+            if(mode === 'generate') {
+                const img = document.createElement('img');
+                img.src = result.media;
+                img.onload = () => {
+                    _setImageUrl(result.media);
+                    _setCanvasDimensions({ width: img.naturalWidth, height: img.naturalHeight});
+                    recordHistory();
+                }
+            } else {
+                 _setImageUrl(result.media);
+                 recordHistory();
+            }
+            toast({ title: 'AI Generation Complete!' });
+        }
+    } catch (error) {
+        console.error("Error with AI generation:", error);
+        toast({ variant: 'destructive', title: 'AI Generation Failed' });
+    } finally {
+        setLoading(false);
+        setLoadingMessage(null);
+    }
+  };
+
 
   const renderRightPanel = () => {
     switch(activePanel) {
+      case 'don-ai':
+        return (
+          <Card className="flex-grow rounded-none border-0 shadow-none">
+            <CardHeader className="p-4 flex flex-row items-center justify-between">
+              <CardTitle className="text-lg flex items-center gap-2">
+                <Wand2 /> DON.ai Generator
+              </CardTitle>
+            </CardHeader>
+            <Separator />
+            <CardContent className="p-4 space-y-4">
+              <Textarea
+                placeholder="Describe what you want to create or modify..."
+                value={aiPrompt}
+                onChange={(e) => setAiPrompt(e.target.value)}
+                rows={5}
+                className="bg-background"
+              />
+              <div className="space-y-2">
+                 <Button className="w-full" onClick={() => handleAiGeneration('generate')} disabled={loading || !aiPrompt}>Generate New Image</Button>
+                 <Button className="w-full" variant="secondary" onClick={() => handleAiGeneration('modify')} disabled={loading || !imageUrl || !aiPrompt}>Modify with Prompt</Button>
+                 <Button className="w-full" variant="outline" onClick={() => handleAiGeneration('variation')} disabled={loading || !imageUrl}>Create Variation</Button>
+              </div>
+            </CardContent>
+          </Card>
+        );
+
       case 'stickers':
         return (
           <Card className="flex-grow rounded-none border-0 shadow-none">
@@ -1420,7 +1502,7 @@ export default function ImageEditorPage() {
              <Separator className="my-2"/>
              {textAndShapeTools.map((tool) => ( <Button key={tool.name} variant={activeTool === tool.name ? 'secondary' : 'ghost'} size="icon" onClick={() => setActiveTool(tool.name)} title={`${tool.name} (${tool.shortcut})`}> <tool.icon className="w-5 h-5" /> </Button> ))}
              <Separator className="my-2"/>
-             {stickerTools.map((tool) => ( <Button key={tool.name} variant={activeTool === tool.name ? 'secondary' : 'ghost'} size="icon" onClick={() => setActiveTool(tool.name)} title={`${tool.name} (${tool.shortcut})`}> <tool.icon className="w-5 h-5" /> </Button> ))}
+             {creativeTools.map((tool) => ( <Button key={tool.name} variant={activeTool === tool.name ? 'secondary' : 'ghost'} size="icon" onClick={() => setActiveTool(tool.name)} title={`${tool.name} (${tool.shortcut})`}> <tool.icon className="w-5 h-5" /> </Button> ))}
             <Separator className="my-2"/>
              {navigationTools.map((tool) => ( <Button key={tool.name} variant={activeTool === tool.name ? 'secondary' : 'ghost'} size="icon" onClick={() => { setActiveTool(tool.name); if(tool.name === 'Zoom In') handleZoom('in'); if(tool.name === 'Zoom Out') handleZoom('out');}} title={`${tool.name} (${tool.shortcut})`}> <tool.icon className="w-5 h-5" /> </Button> ))}
              <Separator className="my-2"/>
@@ -1506,5 +1588,3 @@ export default function ImageEditorPage() {
     </div>
   );
 }
-
-    
