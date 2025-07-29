@@ -507,7 +507,7 @@ export default function ImageEditorPage() {
       if (['Auto cut', 'Crop'].includes(activeTool)) {
           setIsSelecting(true);
           setSelectionRect({ x, y, width: 0, height: 0 });
-      } else if (['Brush', 'Pencil'].includes(activeTool)) {
+      } else if (['Brush', 'Pencil', 'Eraser'].includes(activeTool)) {
           setIsDrawing(true);
           const ctx = drawingCanvasRef.current?.getContext('2d');
           if (ctx) {
@@ -552,11 +552,17 @@ export default function ImageEditorPage() {
             const width = Math.abs(currentX - startPoint.x);
             const height = Math.abs(currentY - startPoint.y);
             setSelectionRect({ x, y, width, height });
-        } else if (isDrawing && ['Brush', 'Pencil'].includes(activeTool)) {
+        } else if (isDrawing && ['Brush', 'Pencil', 'Eraser'].includes(activeTool)) {
             const ctx = drawingCanvasRef.current?.getContext('2d');
             if (ctx) {
                 ctx.lineTo(currentX, currentY);
-                ctx.strokeStyle = brushColor;
+                if (activeTool === 'Eraser') {
+                  ctx.globalCompositeOperation = 'destination-out';
+                  ctx.strokeStyle = "rgba(0,0,0,1)"; // Color doesn't matter for eraser, but needs to be opaque
+                } else {
+                  ctx.globalCompositeOperation = 'source-over';
+                  ctx.strokeStyle = brushColor;
+                }
                 ctx.lineWidth = brushSize;
                 ctx.lineCap = 'round';
                 ctx.lineJoin = 'round';
@@ -579,7 +585,7 @@ export default function ImageEditorPage() {
             if (activeTool !== 'Crop') {
                 setTimeout(() => setSelectionRect(null), 200);
             }
-        } else if (isDrawing && ['Brush', 'Pencil'].includes(activeTool)) {
+        } else if (isDrawing && ['Brush', 'Pencil', 'Eraser'].includes(activeTool)) {
             setIsDrawing(false);
             const drawingCanvas = drawingCanvasRef.current;
             if (!drawingCanvas || !imageUrl) return;
@@ -1076,7 +1082,7 @@ export default function ImageEditorPage() {
           </div>
 
           <main className="flex-grow flex items-center justify-center bg-background/80 overflow-auto p-4">
-             <div ref={canvasRef} className={cn("relative bg-muted/20 shadow-lg bg-white origin-center", ['Brush', 'Pencil'].includes(activeTool) ? 'cursor-crosshair' : (activeTool === 'Text' ? 'cursor-text' : 'cursor-default'))} onMouseDown={handleMouseDown} onMouseMove={handleMouseMove} onMouseUp={handleMouseUpWithHistory} onMouseLeave={handleMouseUp} style={{ width: `${canvasDimensions.width}px`, height: `${canvasDimensions.height}px`, transform: `scale(${zoom})` }}>
+             <div ref={canvasRef} className={cn("relative bg-muted/20 shadow-lg bg-white origin-center", ['Brush', 'Pencil', 'Eraser'].includes(activeTool) ? 'cursor-crosshair' : (activeTool === 'Text' ? 'cursor-text' : 'cursor-default'))} onMouseDown={handleMouseDown} onMouseMove={handleMouseMove} onMouseUp={handleMouseUpWithHistory} onMouseLeave={handleMouseUp} style={{ width: `${canvasDimensions.width}px`, height: `${canvasDimensions.height}px`, transform: `scale(${zoom})` }}>
                 {imageUrl && (
                   <Image
                     src={imageUrl}
