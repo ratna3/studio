@@ -66,6 +66,10 @@ export default function LoginPage() {
       description: 'Email/Password authentication is being implemented.',
     });
   }
+  
+  const handleSkip = () => {
+    router.push('/');
+  }
 
   return (
     <div className="flex-grow flex items-center justify-center px-4 py-24">
@@ -97,11 +101,16 @@ export default function LoginPage() {
                 {mode === 'login' ? 'Login' : 'Create Account'}
               </Button>
             </form>
-            <Separator className="my-6" />
-            <Button variant="outline" className="w-full" onClick={handleGoogleSignIn} disabled={isSigningIn}>
-              {isSigningIn ? <SnakeLoader /> : <FcGoogle className="mr-2 h-5 w-5" />}
-              Sign in with Google
-            </Button>
+            <Separator className="my-4" />
+            <div className="space-y-2">
+              <Button variant="outline" className="w-full" onClick={handleGoogleSignIn} disabled={isSigningIn}>
+                {isSigningIn ? <SnakeLoader /> : <FcGoogle className="mr-2 h-5 w-5" />}
+                Sign in with Google
+              </Button>
+               <Button variant="link" className="w-full text-muted-foreground" onClick={handleSkip}>
+                SKIP this BS
+              </Button>
+            </div>
           </CardContent>
           <CardFooter className="justify-center">
             <button

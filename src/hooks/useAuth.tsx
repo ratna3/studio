@@ -7,8 +7,6 @@ import { onAuthStateChanged, User } from 'firebase/auth';
 import { useRouter, usePathname } from 'next/navigation';
 import { auth, signInWithGoogle, signOutUser, getUserProfile } from '@/lib/firebase';
 import { SnakeLoader } from '@/components/common/SnakeLoader';
-import { Header } from '@/components/layout/Header';
-import { Footer } from '@/components/layout/Footer';
 
 interface UserProfile {
   [key: string]: any;
@@ -60,9 +58,6 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         }
       } else {
         setUserProfile(null);
-        if (!pathname.startsWith('/login') && !['/', '/about', '/license', '/share-ideas'].includes(pathname)) {
-          // You can refine which pages are public
-        }
       }
       setLoading(false);
     });
@@ -81,7 +76,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     uid: user?.uid || null,
   };
 
-  if (loading) {
+  if (loading && !pathname.startsWith('/login') && !['/', '/about', '/license', '/share-ideas'].includes(pathname)) {
     return (
       <div className="flex-grow flex items-center justify-center min-h-screen">
         <SnakeLoader className="h-12 w-12" />
