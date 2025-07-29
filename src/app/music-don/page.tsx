@@ -6,7 +6,6 @@ import {Header} from '@/components/layout/Header';
 import {Footer} from '@/components/layout/Footer';
 import {Button} from '@/components/ui/button';
 import {Card, CardContent, CardHeader, CardTitle} from '@/components/ui/card';
-import {Textarea} from '@/components/ui/textarea';
 import {
   Music,
   Play,
@@ -48,6 +47,14 @@ interface Track {
   isSolo: boolean;
 }
 
+const eqBands = [
+    { freq: 60, label: "60Hz" },
+    { freq: 310, label: "310Hz" },
+    { freq: 1000, label: "1kHz" },
+    { freq: 6000, label: "6kHz" },
+    { freq: 16000, label: "16kHz" }
+  ];
+
 export default function MusicDonPage() {
   const [prompt, setPrompt] = useState('');
   const [loading, setLoading] = useState(false);
@@ -80,13 +87,52 @@ export default function MusicDonPage() {
   const [dragStartX, setDragStartX] = useState(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
-
+  const eqNodesRef = useRef<BiquadFilterNode[]>([]);
+  const masterGainRef = useRef<GainNode | null>(null);
+  
+  const [eqGains, setEqGains] = useState<number[]>(eqBands.map(() => 0)));
 
   useEffect(() => {
     // Initialize AudioContext on client-side
-    audioContextRef.current = new (window.AudioContext || (window as any).webkitAudioContext)();
+    const context = new (window.AudioContext || (window as any).webkitAudioContext)();
+    audioContextRef.current = context;
+
+    masterGainRef.current = context.createGain();
+
+    const filters = eqBands.map(band => {
+        const filter = context.createBiquadFilter();
+        filter.type = "peaking";
+        filter.frequency.value = band.freq;
+        filter.Q.value = 1;
+        filter.gain.value = 0;
+        return filter;
+    });
+
+    // Chain the filters and connect to master gain
+    masterGainRef.current.connect(filters[0]);
+    for(let i = 0; i < filters.length - 1; i++) {
+        filters[i].connect(filters[i+1]);
+    }
+    filters[filters.length - 1].connect(context.destination);
+    
+    eqNodesRef.current = filters;
+
+    return () => {
+        context.close();
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const handleEqChange = (index: number, value: number) => {
+    if (eqNodesRef.current[index]) {
+      const newGains = [...eqGains];
+      newGains[index] = value;
+      setEqGains(newGains);
+      // The gain value for the BiquadFilter is in decibels (dB)
+      // A slider from -20 to 20 is a reasonable range
+      eqNodesRef.current[index].gain.value = value;
+    }
+  }
 
   const loadAudioToBuffer = async (url: string): Promise<AudioBuffer | undefined> => {
     if (!audioContextRef.current) return;
@@ -242,24 +288,46 @@ export default function MusicDonPage() {
 
         const offlineCtx = new OfflineAudioContext(
             audioContextRef.current.destination.channelCount,
-            audioContextRef.current.sampleRate * maxDuration,
+            Math.ceil(audioContextRef.current.sampleRate * maxDuration),
             audioContextRef.current.sampleRate
         );
+        
+        const masterGain = offlineCtx.createGain();
+
+        // Re-create and connect EQ chain for the offline context
+        const offlineEqFilters = eqBands.map((band, i) => {
+            const filter = offlineCtx.createBiquadFilter();
+            filter.type = 'peaking';
+            filter.frequency.value = band.freq;
+            filter.gain.value = eqGains[i];
+            filter.Q.value = 1.41;
+            return filter;
+        });
+
+        masterGain.connect(offlineEqFilters[0]);
+        for (let i = 0; i < offlineEqFilters.length - 1; i++) {
+            offlineEqFilters[i].connect(offlineEqFilters[i + 1]);
+        }
+        offlineEqFilters[offlineEqFilters.length - 1].connect(offlineCtx.destination);
+
 
         tracks.forEach(track => {
             if (track.isMuted) return;
 
             const trackGainNode = offlineCtx.createGain();
             trackGainNode.gain.value = track.volume / 100;
-            trackGainNode.connect(offlineCtx.destination);
+            trackGainNode.connect(masterGain);
 
             track.clips.forEach(clip => {
                 if(clip.buffer) {
                     const source = offlineCtx.createBufferSource();
                     source.buffer = clip.buffer;
+                    
+                    const clipStart = clip.start;
+                    const clipDuration = clip.end - clip.start;
+
                     source.connect(trackGainNode);
-                    source.start(clip.start);
-                    source.stop(clip.end);
+                    source.start(clipStart, 0, clipDuration);
                 }
             });
         });
@@ -384,14 +452,6 @@ export default function MusicDonPage() {
       setIsTrimming(null);
   };
 
-  const eqBands = [
-    { freq: "60Hz" },
-    { freq: "310Hz" },
-    { freq: "1kHz" },
-    { freq: "6kHz" },
-    { freq: "16kHz" }
-  ];
-
   return (
     <div className="flex flex-col min-h-screen bg-background text-foreground">
       <Header />
@@ -497,16 +557,21 @@ export default function MusicDonPage() {
               <CardTitle className="flex items-center gap-2 text-lg"><SlidersHorizontal/> Master Equalizer</CardTitle>
            </CardHeader>
           <CardContent className="p-4 flex justify-around items-end gap-4 h-48">
-            {eqBands.map(band => (
-              <div key={band.freq} className="flex flex-col items-center gap-2 h-full">
-                <div className="relative flex-grow w-2 bg-muted rounded-full">
+            {eqBands.map((band, index) => (
+              <div key={band.freq} className="flex flex-col items-center justify-end gap-2 h-full">
+                <div className="relative flex-grow w-2 bg-muted rounded-full flex justify-center">
                    <Slider
-                    defaultValue={[50]}
+                    value={[eqGains[index]]}
+                    onValueChange={(value) => handleEqChange(index, value[0])}
+                    max={20}
+                    min={-20}
+                    step={1}
                     orientation="vertical"
-                    className="h-full w-2 [&>span]:w-2"
+                    className="w-2 [&>span:first-child]:h-full"
+                    thumbClassName="h-5 w-5"
                    />
                 </div>
-                <Label className="text-xs text-muted-foreground">{band.freq}</Label>
+                <Label className="text-xs text-muted-foreground">{band.label}</Label>
               </div>
             ))}
           </CardContent>
