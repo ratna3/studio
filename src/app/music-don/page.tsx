@@ -750,13 +750,6 @@ export default function MusicDonPage() {
     setCurrentTime(newTime);
   };
 
-  const formatTime = (timeInSeconds: number) => {
-    const minutes = Math.floor(timeInSeconds / 60);
-    const seconds = Math.floor(timeInSeconds % 60);
-    const milliseconds = Math.floor((timeInSeconds * 1000) % 1000);
-    return `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}:${milliseconds.toString().padStart(3, '0')}`;
-  }
-
   const handleApplyAutotune = async () => {
     if (!selectedClipId) {
       toast({ variant: 'destructive', title: 'No clip selected', description: 'Please select a clip to autotune.' });
@@ -841,7 +834,7 @@ export default function MusicDonPage() {
               </Button>
               <Button variant="ghost" size="icon" onClick={handleFastForward}><FastForward /></Button>
             </div>
-            <div className="text-2xl font-mono w-40 text-center">{formatTime(currentTime)}</div>
+            <div className="w-40 text-center"></div>
           </CardContent>
         </Card>
 
