@@ -547,6 +547,19 @@ export default function ImageEditorPage() {
         setSelectionRect(null);
     };
 
+    const handleCanvasClick = (e: ReactMouseEvent<HTMLDivElement>) => {
+      if (activeTool !== 'Paint Bucket' || !imageUrl) return;
+    
+      const rect = canvasRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      
+      const x = Math.round((e.clientX - rect.left) / zoom);
+      const y = Math.round((e.clientY - rect.top) / zoom);
+      
+      const prompt = `Using the paint bucket tool, fill the area at coordinates (${x}, ${y}) with the color ${brushColor}.`;
+      runAiImageAction(prompt, "AI is filling the area...");
+    };
+
     const handleMouseDown = (e: ReactMouseEvent<HTMLDivElement>) => {
       if (!canvasRef.current) return;
       if (activeTool === 'Crop' && selectionRect) return; // Don't start new selection if crop is pending
@@ -1137,7 +1150,7 @@ export default function ImageEditorPage() {
           </div>
 
           <main className="flex-grow flex items-center justify-center bg-background/80 overflow-auto p-4">
-             <div ref={canvasRef} className={cn("relative bg-muted/20 shadow-lg bg-white origin-center", ['Brush', 'Pencil', 'Eraser'].includes(activeTool) ? 'cursor-crosshair' : (activeTool === 'Text' ? 'cursor-text' : 'cursor-default'))} onMouseDown={handleMouseDown} onMouseMove={handleMouseMove} onMouseUp={handleMouseUpWithHistory} onMouseLeave={handleMouseUp} style={{ width: `${canvasDimensions.width}px`, height: `${canvasDimensions.height}px`, transform: `scale(${zoom})` }}>
+             <div ref={canvasRef} className={cn("relative bg-muted/20 shadow-lg bg-white origin-center", ['Brush', 'Pencil', 'Eraser', 'Paint Bucket'].includes(activeTool) ? 'cursor-crosshair' : (activeTool === 'Text' ? 'cursor-text' : 'cursor-default'))} onClick={handleCanvasClick} onMouseDown={handleMouseDown} onMouseMove={handleMouseMove} onMouseUp={handleMouseUpWithHistory} onMouseLeave={handleMouseUp} style={{ width: `${canvasDimensions.width}px`, height: `${canvasDimensions.height}px`, transform: `scale(${zoom})` }}>
                 {imageUrl && (
                   <Image
                     src={imageUrl}
