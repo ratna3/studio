@@ -67,6 +67,7 @@ import {
   X,
   Undo2,
   Redo2,
+  AspectRatio,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import Image from 'next/image';
@@ -83,7 +84,6 @@ const selectionTools = [
   { icon: Move, name: 'Move', shortcut: 'V' },
   { icon: BoxSelect, name: 'Marquee', shortcut: 'M' },
   { icon: GitBranch, name: 'Polygonal Lasso', shortcut: 'L' },
-  { icon: Squirrel, name: 'Magnetic Lasso', shortcut: 'L' },
   { icon: Wand2, name: 'Magic Wand', shortcut: 'W' },
   { icon: Crop, name: 'Crop', shortcut: 'C' },
 ];
@@ -171,10 +171,19 @@ interface EditorState {
   textElements: TextElement[];
   layers: Layer[];
   adjustments: ImageAdjustments;
+  canvasDimensions: { width: number; height: number };
 }
 
 type Point = { x: number; y: number };
-type ActivePanel = 'layers' | 'text' | 'brightness-contrast' | 'hue-saturation';
+type ActivePanel = 'layers' | 'text' | 'brightness-contrast' | 'hue-saturation' | 'resize';
+
+const socialMediaPresets = {
+  'instagram-post': { width: 1080, height: 1080, name: 'Instagram Post (1:1)' },
+  'instagram-story': { width: 1080, height: 1920, name: 'Instagram Story (9:16)' },
+  'facebook-post': { width: 1200, height: 630, name: 'Facebook Post' },
+  'twitter-post': { width: 1024, height: 512, name: 'Twitter Post' },
+};
+
 
 export default function ImageEditorPage() {
     const [activeTool, setActiveTool] = useState('Move');
@@ -195,6 +204,8 @@ export default function ImageEditorPage() {
     const [selectedFont, setSelectedFont] = useState("Arial");
     const [foregroundColor, setForegroundColor] = useState('#00FFFF'); // Neon Cyan
     const colorInputRef = useRef<HTMLInputElement>(null);
+    const [_canvasDimensions, _setCanvasDimensions] = useState({ width: 800, height: 600 });
+
 
     // State for Undo/Redo
     const [history, setHistory] = useState<EditorState[]>([]);
@@ -209,6 +220,7 @@ export default function ImageEditorPage() {
     const textElements = _textElements;
     const layers = _layers;
     const adjustments = _adjustments;
+    const canvasDimensions = _canvasDimensions;
 
     const pushToHistory = useCallback((newState: EditorState) => {
       const newHistory = history.slice(0, historyIndex + 1);
@@ -222,16 +234,18 @@ export default function ImageEditorPage() {
             imageUrl,
             textElements,
             layers,
-            adjustments
+            adjustments,
+            canvasDimensions,
         };
         pushToHistory(currentState);
-    }, [pushToHistory, imageUrl, textElements, layers, adjustments]);
+    }, [pushToHistory, imageUrl, textElements, layers, adjustments, canvasDimensions]);
 
     const restoreState = useCallback((state: EditorState) => {
         _setImageUrl(state.imageUrl);
         _setTextElements(state.textElements);
         _setLayers(state.layers);
         _setAdjustments(state.adjustments);
+        _setCanvasDimensions(state.canvasDimensions);
     }, []);
 
     const handleUndo = useCallback(() => {
@@ -280,17 +294,17 @@ export default function ImageEditorPage() {
     useEffect(() => {
         if (['Text', 'Rectangle Tool'].includes(activeTool)) {
             setActivePanel('text');
-        } else {
+        } else if (activePanel !== 'resize' && activePanel !== 'brightness-contrast' && activePanel !== 'hue-saturation') {
             setActivePanel('layers');
         }
-    }, [activeTool]);
+    }, [activeTool, activePanel]);
 
     const toggleLayerVisibility = (id: number) => {
       const newLayers = layers.map(layer => 
           layer.id === id ? { ...layer, visible: !layer.visible } : layer
       );
       _setLayers(newLayers);
-      const currentState = { imageUrl, textElements, layers: newLayers, adjustments };
+      const currentState = { imageUrl, textElements, layers: newLayers, adjustments, canvasDimensions };
       pushToHistory(currentState);
     };
 
@@ -310,9 +324,14 @@ export default function ImageEditorPage() {
         const reader = new FileReader();
         reader.onload = (e) => {
           const newImageUrl = e.target?.result as string;
-          _setImageUrl(newImageUrl);
-          const currentState = { imageUrl: newImageUrl, textElements, layers, adjustments: defaultAdjustments };
-          pushToHistory(currentState);
+          const img = document.createElement('img');
+          img.src = newImageUrl;
+          img.onload = () => {
+            _setCanvasDimensions({ width: img.naturalWidth, height: img.naturalHeight });
+            _setImageUrl(newImageUrl);
+            const currentState = { imageUrl: newImageUrl, textElements, layers, adjustments: defaultAdjustments, canvasDimensions: { width: img.naturalWidth, height: img.naturalHeight } };
+            pushToHistory(currentState);
+          };
         };
         reader.readAsDataURL(file);
       }
@@ -344,7 +363,7 @@ export default function ImageEditorPage() {
 
         if (result.media) {
           _setImageUrl(result.media);
-          const currentState = { imageUrl: result.media, textElements, layers, adjustments };
+          const currentState = { imageUrl: result.media, textElements, layers, adjustments, canvasDimensions };
           pushToHistory(currentState);
           toast({
             title: 'Action Complete!',
@@ -379,7 +398,7 @@ export default function ImageEditorPage() {
 
         if (result.media) {
           _setImageUrl(result.media);
-          const currentState = { imageUrl: result.media, textElements, layers, adjustments };
+          const currentState = { imageUrl: result.media, textElements, layers, adjustments, canvasDimensions };
           pushToHistory(currentState);
           toast({
             title: 'Action Complete!',
@@ -405,7 +424,7 @@ export default function ImageEditorPage() {
       const x = e.clientX - rect.left;
       const y = e.clientY - rect.top;
 
-      if (['Marquee', 'Crop', 'Magnetic Lasso'].includes(activeTool)) {
+      if (['Marquee', 'Crop'].includes(activeTool)) {
           setIsSelecting(true);
           setStartPoint({ x, y });
           setSelectionRect({ x, y, width: 0, height: 0 });
@@ -444,7 +463,7 @@ export default function ImageEditorPage() {
           };
           const newTextElements = [..._textElements, newTextElement];
           _setTextElements(newTextElements);
-          const currentState = { imageUrl, textElements: newTextElements, layers, adjustments };
+          const currentState = { imageUrl, textElements: newTextElements, layers, adjustments, canvasDimensions };
           pushToHistory(currentState);
       }
     };
@@ -475,8 +494,6 @@ export default function ImageEditorPage() {
               runAiSmartSelection(`${selectionPrompt} Crop the image to this selection. Discard everything outside of this area.`);
             } else if (activeTool === 'Marquee') {
                runAiSmartSelection(`${selectionPrompt} Select the main subject within this area and make the background transparent.`);
-            } else if (activeTool === 'Magnetic Lasso') {
-               runAiSmartSelection(`${selectionPrompt} Select the subject by finding its magnetic boundary within the rectangular area and make the background transparent.`);
             }
           } 
           setTimeout(() => setSelectionRect(null), 200);
@@ -538,7 +555,7 @@ export default function ImageEditorPage() {
     
     if (textChanged) {
         const newTextElements = finalElements.filter((el): el is TextElement => el !== null);
-        const currentState = { imageUrl, textElements: newTextElements, layers, adjustments };
+        const currentState = { imageUrl, textElements: newTextElements, layers, adjustments, canvasDimensions };
         pushToHistory(currentState);
     }
   };
@@ -564,6 +581,16 @@ export default function ImageEditorPage() {
   const handleAdjustmentChange = (key: keyof ImageAdjustments, value: number) => {
     _setAdjustments(prev => ({...prev, [key]: value}));
   }
+  
+  const handlePresetSelect = (presetKey: string) => {
+    const preset = socialMediaPresets[presetKey as keyof typeof socialMediaPresets];
+    if (preset) {
+        _setCanvasDimensions({ width: preset.width, height: preset.height });
+        // Optionally, record history here or on an 'Apply' button
+        const currentState = { imageUrl, textElements, layers, adjustments, canvasDimensions: { width: preset.width, height: preset.height } };
+        pushToHistory(currentState);
+    }
+  };
 
   const renderRightPanel = () => {
     switch(activePanel) {
@@ -601,6 +628,47 @@ export default function ImageEditorPage() {
             </CardContent>
           </Card>
         );
+      
+      case 'resize':
+         return (
+          <Card className="flex-grow rounded-none border-0 shadow-none">
+            <CardHeader className="p-4 flex flex-row items-center justify-between">
+              <CardTitle className="text-lg flex items-center gap-2"><AspectRatio /> Resize</CardTitle>
+              <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => setActivePanel('layers')}><X /></Button>
+            </CardHeader>
+            <Separator />
+            <CardContent className="p-4 space-y-6">
+                 <div className="space-y-2">
+                    <Label>Presets</Label>
+                    <Select onValueChange={handlePresetSelect}>
+                      <SelectTrigger><SelectValue placeholder="Select a social media preset..." /></SelectTrigger>
+                      <SelectContent>
+                        {Object.entries(socialMediaPresets).map(([key, preset]) => (
+                            <SelectItem key={key} value={key}>{preset.name}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                </div>
+                <Separator/>
+                <div className="space-y-2">
+                  <Label>Canvas Dimensions</Label>
+                  <div className="flex gap-2">
+                     <Input type="number" placeholder="Width" value={canvasDimensions.width} onChange={e => _setCanvasDimensions(d => ({...d, width: parseInt(e.target.value) || 0}))} onBlur={recordHistory} />
+                     <Input type="number" placeholder="Height" value={canvasDimensions.height} onChange={e => _setCanvasDimensions(d => ({...d, height: parseInt(e.target.value) || 0}))} onBlur={recordHistory} />
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  <Label>Image Dimensions (read-only)</Label>
+                  <div className="flex gap-2">
+                     <Input type="number" placeholder="Width" disabled/>
+                     <Input type="number" placeholder="Height" disabled/>
+                  </div>
+                   <p className="text-xs text-muted-foreground">Image resize coming soon!</p>
+                </div>
+            </CardContent>
+          </Card>
+        );
+
 
       case 'brightness-contrast':
         return (
@@ -748,8 +816,8 @@ export default function ImageEditorPage() {
                              <MenubarItem onClick={() => setActivePanel('hue-saturation')}>Hue/Saturation</MenubarItem>
                         </MenubarSubContent>
                     </MenubarSub>
-                    <MenubarItem onClick={() => runAiImageAction('Double the size of this image.', 'Resizing Image...')}>Image Size</MenubarItem>
-                    <MenubarItem onClick={() => runAiImageAction('Increase the canvas size by 10% on all sides, keeping the original image centered.', 'Resizing Canvas...')}>Canvas Size</MenubarItem>
+                    <MenubarItem onClick={() => setActivePanel('resize')}>Image Size</MenubarItem>
+                    <MenubarItem onClick={() => setActivePanel('resize')}>Canvas Size</MenubarItem>
                 </MenubarContent>
               </MenubarMenu>
                <MenubarMenu>
@@ -840,7 +908,7 @@ export default function ImageEditorPage() {
           </div>
 
           <main className="flex-grow flex items-center justify-center bg-background/80 overflow-auto p-4">
-             <div ref={canvasRef} className={cn("relative w-[800px] h-[600px] bg-muted/20 shadow-lg bg-white", activeTool === 'Text' ? 'cursor-text' : 'cursor-crosshair')} onMouseDown={handleMouseDown} onMouseMove={handleMouseMove} onMouseUp={handleMouseUpWithHistory} onMouseLeave={handleMouseUp}>
+             <div ref={canvasRef} className={cn("relative bg-muted/20 shadow-lg bg-white", activeTool === 'Text' ? 'cursor-text' : 'cursor-crosshair')} onMouseDown={handleMouseDown} onMouseMove={handleMouseMove} onMouseUp={handleMouseUpWithHistory} onMouseLeave={handleMouseUp} style={{ width: `${canvasDimensions.width}px`, height: `${canvasDimensions.height}px` }}>
                 {imageUrl && (
                   <Image
                     src={imageUrl}
