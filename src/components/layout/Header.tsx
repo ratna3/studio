@@ -8,12 +8,35 @@ import { Button } from '@/components/ui/button';
 import { GlitchText } from '../common/GlitchText';
 import { cn } from '@/lib/utils';
 import { motion } from 'framer-motion';
+import { useAuth } from '@/hooks/useAuth';
+import { useToast } from '@/hooks/use-toast';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { LogOut, User as UserIcon } from 'lucide-react';
 
 export const Header = () => {
   const [scrolled, setScrolled] = useState(false);
   const pathname = usePathname();
   const [isHeaderVisible, setIsHeaderVisible] = useState(true);
   const timeoutRef = useRef<NodeJS.Timeout | null>(null);
+
+  const { user, signOut } = useAuth();
+  const { toast } = useToast();
+
+  const handleSignOut = async () => {
+    await signOut();
+    toast({
+      title: "Signed Out",
+      description: "You have been successfully signed out.",
+    });
+  }
 
   const isEditorPage = 
     pathname.startsWith('/code-don') ||
@@ -39,23 +62,19 @@ export const Header = () => {
     }
 
     const handleMouseMove = (event: MouseEvent) => {
-      // Show header if mouse is near the top
       if (event.clientY < 80) {
         setIsHeaderVisible(true);
       }
       
-      // Reset the hide timer whenever the mouse moves
       if (timeoutRef.current) {
         clearTimeout(timeoutRef.current);
       }
       
-      // Set a new timer to hide the header
       timeoutRef.current = setTimeout(() => {
         setIsHeaderVisible(false);
       }, 4000);
     };
 
-    // Initial timer
     timeoutRef.current = setTimeout(() => {
       setIsHeaderVisible(false);
     }, 4000);
@@ -94,7 +113,36 @@ export const Header = () => {
           <Link href="/about" className="text-sm hover:text-primary transition-colors duration-300">About</Link>
           <Link href="/share-ideas" className="text-sm hover:text-primary transition-colors duration-300">Share Ideas</Link>
         </nav>
-        {!isEditorPage && (
+        {user ? (
+           <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" className="relative h-10 w-10 rounded-full">
+                <Avatar>
+                  <AvatarImage src={user.photoURL ?? undefined} alt={user.displayName ?? 'User'} />
+                  <AvatarFallback>{user.displayName?.charAt(0).toUpperCase()}</AvatarFallback>
+                </Avatar>
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent className="w-56" align="end" forceMount>
+              <DropdownMenuLabel className="font-normal">
+                <div className="flex flex-col space-y-1">
+                  <p className="text-sm font-medium leading-none">{user.displayName}</p>
+                  <p className="text-xs leading-none text-muted-foreground">{user.email}</p>
+                </div>
+              </DropdownMenuLabel>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem disabled>
+                <UserIcon className="mr-2" />
+                Profile
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={handleSignOut}>
+                <LogOut className="mr-2" />
+                Sign Out
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : (
           <Link href="/login">
             <Button variant="outline" className="border-accent text-accent hover:bg-accent hover:text-accent-foreground hover:shadow-lg hover:neon-glow-accent transition-all duration-300">
               Login

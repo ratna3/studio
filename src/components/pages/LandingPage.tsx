@@ -1,5 +1,3 @@
-import { Header } from "@/components/layout/Header";
-import { Footer } from "@/components/layout/Footer";
 import { HeroSection } from "@/components/sections/HeroSection";
 import { FeatureSection, type Feature } from "@/components/sections/FeatureSection";
 import { Code, Image as ImageIcon, Mic, Video } from "lucide-react";
@@ -43,25 +41,21 @@ const features: Omit<Feature, 'imageUrl' | 'imageHint'>[] = [
 
 export const LandingPage = () => {
   return (
-    <div className="flex flex-col min-h-screen">
-      <Header />
-      <main className="flex-grow">
-        <HeroSection />
-        <div id="features" className="relative">
-          <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[1px] h-full bg-gradient-to-b from-primary/50 via-primary/20 to-transparent"></div>
-           {features.map((feature, index) => (
-             <Link href={feature.link} key={feature.title}>
-               <FeatureSection 
-                  feature={feature} 
-                  reverse={index % 2 !== 0} 
-                  isLast={index === features.length - 1}
-                  isIDE={feature.title.includes("Code")}
-                />
-             </Link>
-          ))}
-        </div>
-      </main>
-      <Footer />
-    </div>
+    <>
+      <HeroSection />
+      <div id="features" className="relative">
+        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[1px] h-full bg-gradient-to-b from-primary/50 via-primary/20 to-transparent"></div>
+          {features.map((feature, index) => (
+            <Link href={feature.link} key={feature.title}>
+              <FeatureSection 
+                feature={feature} 
+                reverse={index % 2 !== 0} 
+                isLast={index === features.length - 1}
+                isIDE={feature.title.includes("Code")}
+              />
+            </Link>
+        ))}
+      </div>
+    </>
   );
 };

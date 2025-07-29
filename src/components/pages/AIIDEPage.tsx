@@ -2,8 +2,6 @@
 "use client";
 
 import React, { useState } from 'react';
-import { Header } from "@/components/layout/Header";
-import { Footer } from "@/components/layout/Footer";
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -134,7 +132,6 @@ export const AIIDEPage = () => {
 
   return (
     <div className="flex flex-col min-h-screen">
-      <Header />
       <main className="flex-grow container mx-auto px-4 py-24">
         <div className="text-center mb-12">
           <h1 className="font-headline text-5xl md:text-7xl font-bold text-primary neon-glow-primary">DON.AI &lt;&gt; Code</h1>
@@ -209,7 +206,6 @@ export const AIIDEPage = () => {
             </CardContent>
         </Card>
       </main>
-      <Footer />
     </div>
   );
 };

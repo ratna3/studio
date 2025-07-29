@@ -1,7 +1,8 @@
 // src/app/login/page.tsx
 "use client";
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -12,18 +13,47 @@ import { Footer } from '@/components/layout/Footer';
 import { motion } from 'framer-motion';
 import { FcGoogle } from 'react-icons/fc';
 import { useToast } from '@/hooks/use-toast';
+import { useAuth } from '@/hooks/useAuth';
+import { SnakeLoader } from '@/components/common/SnakeLoader';
 
 type AuthMode = 'login' | 'signup';
 
 export default function LoginPage() {
   const [mode, setMode] = useState<AuthMode>('login');
+  const [isSigningIn, setIsSigningIn] = useState(false);
   const { toast } = useToast();
+  const { user, signIn } = useAuth();
+  const router = useRouter();
 
-  const handleGoogleSignIn = () => {
-    toast({
-      title: 'Coming Soon!',
-      description: 'Google Sign-In is being implemented.',
-    });
+  useEffect(() => {
+    if (user) {
+      router.push('/');
+    }
+  }, [user, router]);
+
+  const handleGoogleSignIn = async () => {
+    setIsSigningIn(true);
+    try {
+      const user = await signIn();
+      if (user) {
+        toast({
+          title: 'Success!',
+          description: 'You have been signed in successfully.',
+        });
+        router.push('/');
+      } else {
+        throw new Error('Sign in failed');
+      }
+    } catch (error) {
+      toast({
+        variant: 'destructive',
+        title: 'Authentication Failed',
+        description: 'Could not sign in with Google. Please try again.',
+      });
+      console.error(error);
+    } finally {
+      setIsSigningIn(false);
+    }
   };
   
   const handleSubmit = (e: React.FormEvent) => {
@@ -62,13 +92,13 @@ export default function LoginPage() {
                   <Label htmlFor="password">Password</Label>
                   <Input id="password" type="password" required />
                 </div>
-                <Button type="submit" className="w-full">
+                <Button type="submit" className="w-full" disabled>
                   {mode === 'login' ? 'Login' : 'Create Account'}
                 </Button>
               </form>
               <Separator className="my-6" />
-              <Button variant="outline" className="w-full" onClick={handleGoogleSignIn}>
-                <FcGoogle className="mr-2 h-5 w-5" />
+              <Button variant="outline" className="w-full" onClick={handleGoogleSignIn} disabled={isSigningIn}>
+                {isSigningIn ? <SnakeLoader /> : <FcGoogle className="mr-2 h-5 w-5" />}
                 Sign in with Google
               </Button>
             </CardContent>
@@ -87,7 +117,3 @@ export default function LoginPage() {
     </div>
   );
 }
-
-// We need to add the react-icons package for the Google icon
-// Adding it here as a comment to ensure it's installed.
-// package.json: "react-icons": "^5.2.1"
