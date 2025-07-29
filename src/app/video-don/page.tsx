@@ -1,3 +1,4 @@
+
 // src/app/video-don/page.tsx
 'use client';
 
@@ -90,8 +91,15 @@ export default function VideoDonPage() {
               )}
               Generate Video
             </Button>
+            
+            {loading && (
+              <div className="pt-4 text-center text-muted-foreground">
+                <p>Generating video... This may take a minute or two.</p>
+                <p>Please do not navigate away from the page.</p>
+              </div>
+            )}
 
-            {videoUrl && (
+            {videoUrl && !loading && (
               <div className="pt-4">
                 <h3 className="text-lg font-semibold mb-2">Generated Video</h3>
                 <video controls src={videoUrl} className="w-full rounded-md" />
