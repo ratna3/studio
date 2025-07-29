@@ -67,7 +67,7 @@ import {
   X,
   Undo2,
   Redo2,
-  AspectRatio,
+  Scaling,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import Image from 'next/image';
@@ -633,7 +633,7 @@ export default function ImageEditorPage() {
          return (
           <Card className="flex-grow rounded-none border-0 shadow-none">
             <CardHeader className="p-4 flex flex-row items-center justify-between">
-              <CardTitle className="text-lg flex items-center gap-2"><AspectRatio /> Resize</CardTitle>
+              <CardTitle className="text-lg flex items-center gap-2"><Scaling /> Resize</CardTitle>
               <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => setActivePanel('layers')}><X /></Button>
             </CardHeader>
             <Separator />
