@@ -5,7 +5,7 @@ import {useState, useRef, useEffect, MouseEvent as ReactMouseEvent} from 'react'
 import {Header} from '@/components/layout/Header';
 import {Footer} from '@/components/layout/Footer';
 import {Button} from '@/components/ui/button';
-import {Card, CardContent} from '@/components/ui/card';
+import {Card, CardContent, CardHeader, CardTitle} from '@/components/ui/card';
 import {Textarea} from '@/components/ui/textarea';
 import {
   Music,
@@ -21,12 +21,14 @@ import {
   StopCircle,
   Upload,
   Download,
+  SlidersHorizontal,
 } from 'lucide-react';
 import {useToast} from '@/hooks/use-toast';
 import { musicGeneration } from '@/ai/flows/music-generation';
 import { cn } from '@/lib/utils';
 import { Slider } from '@/components/ui/slider';
 import { SnakeLoader } from '@/components/common/SnakeLoader';
+import { Label } from '@/components/ui/label';
 
 interface Clip {
   id: string;
@@ -382,6 +384,14 @@ export default function MusicDonPage() {
       setIsTrimming(null);
   };
 
+  const eqBands = [
+    { freq: "60Hz" },
+    { freq: "310Hz" },
+    { freq: "1kHz" },
+    { freq: "6kHz" },
+    { freq: "16kHz" }
+  ];
+
   return (
     <div className="flex flex-col min-h-screen bg-background text-foreground">
       <Header />
@@ -481,25 +491,24 @@ export default function MusicDonPage() {
           </Card>
         </div>
 
-        {/* AI Generation Panel */}
+        {/* Master EQ Panel */}
         <Card className="bg-card/80">
-          <CardContent className="p-4 space-y-4">
-              <Textarea
-                id="music-prompt"
-                placeholder="e.g., An epic cinematic orchestral piece with a choir..."
-                value={prompt}
-                onChange={(e) => setPrompt(e.target.value)}
-                rows={3}
-                className="bg-background"
-              />
-              <Button
-                onClick={handleGenerateMusic}
-                disabled={loading || !prompt}
-                className="w-full"
-              >
-                {loading && !prompt ? <SnakeLoader /> : <Music />}
-                Generate Music
-              </Button>
+           <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-lg"><SlidersHorizontal/> Master Equalizer</CardTitle>
+           </CardHeader>
+          <CardContent className="p-4 flex justify-around items-end gap-4 h-48">
+            {eqBands.map(band => (
+              <div key={band.freq} className="flex flex-col items-center gap-2 h-full">
+                <div className="relative flex-grow w-2 bg-muted rounded-full">
+                   <Slider
+                    defaultValue={[50]}
+                    orientation="vertical"
+                    className="h-full w-2 [&>span]:w-2"
+                   />
+                </div>
+                <Label className="text-xs text-muted-foreground">{band.freq}</Label>
+              </div>
+            ))}
           </CardContent>
         </Card>
       </main>
