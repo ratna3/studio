@@ -1,3 +1,4 @@
+
 // src/app/music-don/page.tsx
 'use client';
 
@@ -26,6 +27,8 @@ import {
   Trash2,
   VolumeX,
   Headphones,
+  Undo2,
+  Redo2,
 } from 'lucide-react';
 import {useToast} from '@/hooks/use-toast';
 import { musicGeneration } from '@/ai/flows/music-generation';
@@ -54,6 +57,12 @@ interface Track {
   isSolo: boolean;
 }
 
+interface EditorState {
+  tracks: Track[];
+  totalDuration: number;
+}
+
+
 const musicalKeys = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 const musicalScales = ['Major', 'Minor', 'Dorian', 'Phrygian', 'Lydian', 'Mixolydian', 'Locrian'];
 
@@ -63,7 +72,8 @@ export default function MusicDonPage() {
   const [prompt, setPrompt] = useState('');
   const [loading, setLoading] = useState(false);
   const {toast} = useToast();
-  const [tracks, setTracks] = useState<Track[]>([
+  
+  const [_tracks, _setTracks] = useState<Track[]>([
     {
       id: 1,
       name: 'AI Vocals',
@@ -81,6 +91,8 @@ export default function MusicDonPage() {
       isSolo: false,
     },
   ]);
+  const [_totalDuration, _setTotalDuration] = useState(60);
+
   const [activeTrackId, setActiveTrackId] = useState(1);
   const [selectedClipId, setSelectedClipId] = useState<string | null>(null);
   const [activeTool, setActiveTool] = useState<'move' | 'trim' | 'cut'>('move');
@@ -98,7 +110,6 @@ export default function MusicDonPage() {
   
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
-  const [totalDuration, setTotalDuration] = useState(60);
   const playheadRef = useRef<HTMLDivElement>(null);
   const animationFrameRef = useRef<number>();
   const playingSourcesRef = useRef<AudioBufferSourceNode[]>([]);
@@ -113,6 +124,76 @@ export default function MusicDonPage() {
   const bassFilterRef = useRef<BiquadFilterNode | null>(null);
   const midFilterRef = useRef<BiquadFilterNode | null>(null);
   const trebleFilterRef = useRef<BiquadFilterNode | null>(null);
+  
+  // Undo/Redo State
+  const [history, setHistory] = useState<EditorState[]>([]);
+  const [historyIndex, setHistoryIndex] = useState(-1);
+  
+  const tracks = _tracks;
+  const totalDuration = _totalDuration;
+
+  const setTracks = (updater: (prevTracks: Track[]) => Track[]) => {
+      _setTracks(updater);
+  };
+  
+  const setTotalDuration = (updater: (prevDuration: number) => number) => {
+    _setTotalDuration(updater);
+  };
+
+  const getCurrentState = useCallback((): EditorState => {
+    // We don't save the AudioBuffer in history as it's not serializable and can be large.
+    // We reload it from the URL when needed.
+    const tracksWithoutBuffers = tracks.map(track => ({
+      ...track,
+      clips: track.clips.map(({ buffer, ...clip }) => clip)
+    }));
+    return {
+      tracks: JSON.parse(JSON.stringify(tracksWithoutBuffers)),
+      totalDuration
+    };
+  }, [tracks, totalDuration]);
+
+  const recordHistory = useCallback(() => {
+    const newState = getCurrentState();
+    const newHistory = history.slice(0, historyIndex + 1);
+    newHistory.push(newState);
+    setHistory(newHistory);
+    setHistoryIndex(newHistory.length - 1);
+  }, [getCurrentState, history, historyIndex]);
+
+  const restoreState = useCallback(async (state: EditorState) => {
+    // Reload buffers when restoring state
+    const tracksWithBuffers = await Promise.all(state.tracks.map(async (track) => {
+      const clipsWithBuffers = await Promise.all(track.clips.map(async (clip) => {
+        const existingClip = tracks.find(t => t.id === track.id)?.clips.find(c => c.id === clip.id);
+        if (existingClip?.buffer) {
+          return { ...clip, buffer: existingClip.buffer };
+        }
+        const buffer = await loadAudioToBuffer(clip.url);
+        return { ...clip, buffer };
+      }));
+      return { ...track, clips: clipsWithBuffers };
+    }));
+
+    _setTracks(() => tracksWithBuffers);
+    _setTotalDuration(() => state.totalDuration);
+  }, [tracks]);
+
+  const handleUndo = useCallback(() => {
+    if (historyIndex > 0) {
+      const newIndex = historyIndex - 1;
+      setHistoryIndex(newIndex);
+      restoreState(history[newIndex]);
+    }
+  }, [history, historyIndex, restoreState]);
+
+  const handleRedo = useCallback(() => {
+    if (historyIndex < history.length - 1) {
+      const newIndex = historyIndex + 1;
+      setHistoryIndex(newIndex);
+      restoreState(history[newIndex]);
+    }
+  }, [history, historyIndex, restoreState]);
 
 
   useEffect(() => {
@@ -144,8 +225,20 @@ export default function MusicDonPage() {
         if((e.key === 'Delete' || e.key === 'Backspace') && selectedClipId) {
             handleDeleteClip(selectedClipId);
         }
+        if (e.ctrlKey || e.metaKey) {
+          if (e.key === 'z') {
+            e.preventDefault();
+            handleUndo();
+          } else if (e.key === 'y' || (e.key === 'z' && e.shiftKey)) {
+            e.preventDefault();
+            handleRedo();
+          }
+        }
     }
     window.addEventListener('keydown', handleKeyDown);
+
+    // Initial history state
+    recordHistory();
 
     return () => {
         context.close();
@@ -156,6 +249,14 @@ export default function MusicDonPage() {
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    // This effect ensures we have an initial state in history.
+    if(history.length === 0) {
+      recordHistory();
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tracks, totalDuration]);
 
   const handleEqChange = (band: 'bass' | 'mid' | 'treble', value: number) => {
     setEq(prev => ({ ...prev, [band]: value }));
@@ -202,6 +303,7 @@ export default function MusicDonPage() {
     if (newClip.end > totalDuration) {
         setTotalDuration(Math.ceil(newClip.end) + 20);
     }
+    recordHistory();
   }
 
   const handleGenerateMusic = async () => {
@@ -517,6 +619,9 @@ export default function MusicDonPage() {
   };
 
   const handleTimelineMouseUp = () => {
+    if (isTrimming || isMoving) {
+      recordHistory();
+    }
     if (isTrimming) {
         setIsTrimming(null);
       }
@@ -539,6 +644,7 @@ export default function MusicDonPage() {
     })));
     setSelectedClipId(null);
     toast({title: "Clip Deleted"});
+    recordHistory();
   }
 
   const handleSplitClip = (e: ReactMouseEvent, clipId: string, trackId: number) => {
@@ -580,6 +686,7 @@ export default function MusicDonPage() {
         return t;
     }));
     toast({ title: 'Clip Split' });
+    recordHistory();
   }
 
   const handleDeleteTrack = (trackId: number) => {
@@ -588,11 +695,13 @@ export default function MusicDonPage() {
           setActiveTrackId(tracks[0]?.id || 0);
       }
       toast({title: "Track Deleted"});
+      recordHistory();
   }
 
   const handleRenameTrack = (trackId: number, newName: string) => {
       setTracks(prev => prev.map(t => t.id === trackId ? {...t, name: newName} : t));
       setIsRenamingTrackId(null);
+      recordHistory();
   }
 
   const updatePlayhead = useCallback(() => {
@@ -738,6 +847,7 @@ export default function MusicDonPage() {
                 }
                 return t;
             }));
+            recordHistory();
 
             toast({ title: 'Auto-Tune Applied!', description: `Clip has been tuned to ${autotuneKey} ${autotuneScale}.` });
         }
@@ -757,6 +867,8 @@ export default function MusicDonPage() {
         <Card className="bg-card/80">
           <CardContent className="p-2 flex items-center justify-between">
             <div className="flex items-center gap-2">
+              <Button variant="ghost" size="icon" title="Undo" onClick={handleUndo} disabled={historyIndex <= 0}><Undo2/></Button>
+              <Button variant="ghost" size="icon" title="Redo" onClick={handleRedo} disabled={historyIndex >= history.length - 1}><Redo2/></Button>
               <input type="file" ref={fileInputRef} onChange={handleFileChange} className="hidden" accept="audio/*" />
               <Button variant="ghost" size="icon" title="Upload Audio" onClick={handleUploadClick}><Upload/></Button>
               <Button variant="ghost" size="icon" title="Export Project" onClick={handleExport} disabled={loading}><Download/></Button>
@@ -835,7 +947,10 @@ export default function MusicDonPage() {
                     </div>
                 </Card>
             ))}
-             <Button variant="outline" className="w-full mt-2" onClick={() => setTracks(prev => [...prev, {id: Date.now(), name: `Track ${prev.length + 1}`, clips: [], volume: 80, isMuted: false, isSolo: false}])}><Plus className="mr-2"/> Add Track</Button>
+             <Button variant="outline" className="w-full mt-2" onClick={() => {
+                 setTracks(prev => [...prev, {id: Date.now(), name: `Track ${prev.length + 1}`, clips: [], volume: 80, isMuted: false, isSolo: false}]);
+                 recordHistory();
+              }}><Plus className="mr-2"/> Add Track</Button>
           </div>
 
           <Card className="flex-grow bg-card/50 p-2 overflow-x-auto">
@@ -847,7 +962,7 @@ export default function MusicDonPage() {
                     </div>
                   ))}
                 </div>
-                <div ref={playheadRef} className="absolute top-6 bottom-0 w-0.5 bg-red-500 z-20" />
+                <div ref={playheadRef} className="absolute top-6 bottom-0 w-0.5 bg-red-500 z-20 pointer-events-none" />
                 <div className="space-y-2 mt-2 h-[calc(100%-3rem)]">
                    {tracks.map(track => (
                     <div 
@@ -893,34 +1008,19 @@ export default function MusicDonPage() {
 
         <div className="grid grid-cols-2 gap-4">
             <Card className="bg-card/80">
-                <CardHeader>
-                    <CardTitle className="flex items-center gap-2 text-lg"><Music4 /> AI Auto-Tune</CardTitle>
+                 <CardHeader>
+                    <CardTitle className="flex items-center gap-2 text-lg"><Music /> AI Music Generation</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-4">
-                    <div className="grid grid-cols-2 gap-4">
-                        <div>
-                            <Label>Key</Label>
-                             <Select value={autotuneKey} onValueChange={setAutotuneKey}>
-                                <SelectTrigger><SelectValue/></SelectTrigger>
-                                <SelectContent>
-                                    {musicalKeys.map(k => <SelectItem key={k} value={k}>{k}</SelectItem>)}
-                                </SelectContent>
-                            </Select>
-                        </div>
-                        <div>
-                            <Label>Scale</Label>
-                            <Select value={autotuneScale} onValueChange={setAutotuneScale}>
-                                <SelectTrigger><SelectValue/></SelectTrigger>
-                                <SelectContent>
-                                    {musicalScales.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
-                                </SelectContent>
-                            </Select>
-                        </div>
-                    </div>
-                    <Button className="w-full" onClick={handleApplyAutotune} disabled={!selectedClipId || loading}>
-                        {loading ? <SnakeLoader/> : 'Apply to Selected Clip'}
+                    <textarea
+                        placeholder="e.g., 'A cinematic space opera theme with a choir'"
+                        value={prompt}
+                        onChange={(e) => setPrompt(e.target.value)}
+                        className="bg-input rounded-md p-2 w-full h-24"
+                    />
+                    <Button className="w-full" onClick={handleGenerateMusic} disabled={loading}>
+                        {loading ? <SnakeLoader /> : 'Generate Audio'}
                     </Button>
-                    <p className="text-xs text-muted-foreground text-center">Select a clip on the timeline to apply AI-powered pitch correction.</p>
                 </CardContent>
             </Card>
             <Card className="bg-card/80">
@@ -969,3 +1069,4 @@ export default function MusicDonPage() {
     </div>
   );
 }
+
