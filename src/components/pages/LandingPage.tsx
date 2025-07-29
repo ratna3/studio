@@ -9,7 +9,7 @@ const features: Feature[] = [
     icon: <ImageIcon size={32} className="text-primary" />,
     title: "Image Don",
     description: "Experience professional-grade photo editing with a comprehensive suite of tools. From complex layer management to precise color correction and advanced filters, Image Don provides the power and flexibility to bring your creative vision to life.",
-    imageUrl: "https://storage.googleapis.com/studioprod/42409712-4214-4537-8835-360527c739f7.jpeg",
+    imageUrl: "https://placehold.co/800x600.png",
     imageHint: "photo editing interface",
     link: "/image-don"
   },
