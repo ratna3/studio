@@ -21,6 +21,7 @@ import {
   Upload,
   Download,
   SlidersHorizontal,
+  Waveform,
 } from 'lucide-react';
 import {useToast} from '@/hooks/use-toast';
 import { musicGeneration } from '@/ai/flows/music-generation';
@@ -86,11 +87,11 @@ export default function MusicDonPage() {
   const [isTrimming, setIsTrimming] = useState<{clipId: string, handle: 'start' | 'end'} | null>(null);
   const [dragStartX, setDragStartX] = useState(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const audioContextRef = useRef<AudioContext | null>(null);
-  const eqNodesRef = useRef<BiquadFilterNode[]>([]);
-  const masterGainRef = useRef<GainNode | null>(null);
   
-  const [eqGains, setEqGains] = useState<number[]>(eqBands.map(() => 0)));
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const masterGainRef = useRef<GainNode | null>(null);
+  const analyserRef = useRef<AnalyserNode | null>(null);
+  
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const playheadRef = useRef<HTMLDivElement>(null);
@@ -98,46 +99,69 @@ export default function MusicDonPage() {
   const playingSourcesRef = useRef<AudioBufferSourceNode[]>([]);
   const playbackStartTimeRef = useRef(0);
   const pauseTimeRef = useRef(0);
+  const visualizerCanvasRef = useRef<HTMLCanvasElement>(null);
+
 
   useEffect(() => {
     const context = new (window.AudioContext || (window as any).webkitAudioContext)();
     audioContextRef.current = context;
-
     masterGainRef.current = context.createGain();
-
-    const filters = eqBands.map(band => {
-        const filter = context.createBiquadFilter();
-        filter.type = "peaking";
-        filter.frequency.value = band.freq;
-        filter.Q.value = 1;
-        filter.gain.value = 0;
-        return filter;
-    });
-
-    filters.forEach((filter, index) => {
-        if (index > 0) {
-            filters[index - 1].connect(filter);
-        }
-    });
-
-    masterGainRef.current.connect(filters[0]);
-    filters[filters.length - 1].connect(context.destination);
     
-    eqNodesRef.current = filters;
+    analyserRef.current = context.createAnalyser();
+    analyserRef.current.fftSize = 256;
+
+    masterGainRef.current.connect(analyserRef.current);
+    analyserRef.current.connect(context.destination);
+    
+    drawVisualizer();
 
     return () => {
         context.close();
+        if(animationFrameRef.current) {
+            cancelAnimationFrame(animationFrameRef.current);
+        }
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const handleEqChange = (index: number, value: number) => {
-    if (eqNodesRef.current[index]) {
-      const newGains = [...eqGains];
-      newGains[index] = value;
-      setEqGains(newGains);
-      eqNodesRef.current[index].gain.setValueAtTime(value, audioContextRef.current!.currentTime);
+  const drawVisualizer = () => {
+    animationFrameRef.current = requestAnimationFrame(drawVisualizer);
+    if (!analyserRef.current || !visualizerCanvasRef.current) return;
+    
+    const bufferLength = analyserRef.current.frequencyBinCount;
+    const dataArray = new Uint8Array(bufferLength);
+    analyserRef.current.getByteFrequencyData(dataArray);
+
+    const canvas = visualizerCanvasRef.current;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    
+    const barWidth = (canvas.width / bufferLength) * 2;
+    let barHeight;
+    let x = 0;
+
+    for(let i = 0; i < bufferLength; i++) {
+        barHeight = dataArray[i];
+        
+        const primaryColor = getComputedStyle(document.documentElement).getPropertyValue('--primary').trim();
+        const accentColor = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
+
+        const primHSL = primaryColor.split(" ").map(Number);
+        const accHSL = accentColor.split(" ").map(Number);
+
+        const gradient = ctx.createLinearGradient(0, canvas.height, 0, canvas.height - barHeight / 2);
+        gradient.addColorStop(0, `hsl(${accHSL[0]}, ${accHSL[1]}%, ${accHSL[2]}%)`);
+        gradient.addColorStop(1, `hsl(${primHSL[0]}, ${primHSL[1]}%, ${primHSL[2]}%)`);
+        
+        ctx.fillStyle = gradient;
+        ctx.fillRect(x, canvas.height - barHeight / 2, barWidth, barHeight / 2);
+        
+        x += barWidth + 1;
     }
   }
+
 
   const loadAudioToBuffer = async (url: string): Promise<AudioBuffer | undefined> => {
     if (!audioContextRef.current) return;
@@ -298,22 +322,7 @@ export default function MusicDonPage() {
         );
         
         const masterGain = offlineCtx.createGain();
-
-        // Re-create and connect EQ chain for the offline context
-        const offlineEqFilters = eqBands.map((band, i) => {
-            const filter = offlineCtx.createBiquadFilter();
-            filter.type = 'peaking';
-            filter.frequency.value = band.freq;
-            filter.gain.value = eqGains[i];
-            filter.Q.value = 1.41;
-            return filter;
-        });
-
-        masterGain.connect(offlineEqFilters[0]);
-        for (let i = 0; i < offlineEqFilters.length - 1; i++) {
-            offlineEqFilters[i].connect(offlineEqFilters[i + 1]);
-        }
-        offlineEqFilters[offlineEqFilters.length - 1].connect(offlineCtx.destination);
+        masterGain.connect(offlineCtx.destination);
 
 
         tracks.forEach(track => {
@@ -452,13 +461,19 @@ export default function MusicDonPage() {
   };
   
   const updatePlayhead = useCallback(() => {
-    if (!isPlaying) return;
-    const elapsedTime = audioContextRef.current!.currentTime - playbackStartTimeRef.current;
-    const newCurrentTime = pauseTimeRef.current + elapsedTime;
-    setCurrentTime(newCurrentTime);
+    if (!isPlaying) {
+      if(animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current);
+      return;
+    };
 
-    if (playheadRef.current) {
-        playheadRef.current.style.left = `${newCurrentTime * pixelsPerSecond}px`;
+    if (audioContextRef.current) {
+        const elapsedTime = audioContextRef.current.currentTime - playbackStartTimeRef.current;
+        const newCurrentTime = pauseTimeRef.current + elapsedTime;
+        setCurrentTime(newCurrentTime);
+
+        if (playheadRef.current) {
+            playheadRef.current.style.left = `${newCurrentTime * pixelsPerSecond}px`;
+        }
     }
     animationFrameRef.current = requestAnimationFrame(updatePlayhead);
   }, [isPlaying, pixelsPerSecond]);
@@ -634,26 +649,10 @@ export default function MusicDonPage() {
 
         <Card className="bg-card/80">
            <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-lg"><SlidersHorizontal/> Master Equalizer</CardTitle>
+              <CardTitle className="flex items-center gap-2 text-lg"><Waveform/> Audio Visualizer</CardTitle>
            </CardHeader>
-          <CardContent className="p-4 flex justify-around items-end gap-4 h-48">
-            {eqBands.map((band, index) => (
-              <div key={band.freq} className="flex flex-col items-center justify-end gap-2 h-full">
-                <div className="relative flex-grow w-2 bg-muted rounded-full flex justify-center">
-                   <Slider
-                    value={[eqGains[index]]}
-                    onValueChange={(value) => handleEqChange(index, value[0])}
-                    max={20}
-                    min={-20}
-                    step={1}
-                    orientation="vertical"
-                    className="w-2 [&>span:first-child]:h-full"
-                    thumbClassName="h-5 w-5"
-                   />
-                </div>
-                <Label className="text-xs text-muted-foreground">{band.label}</Label>
-              </div>
-            ))}
+          <CardContent className="p-4 flex justify-center items-center h-48">
+            <canvas ref={visualizerCanvasRef} width="600" height="150" />
           </CardContent>
         </Card>
       </main>
