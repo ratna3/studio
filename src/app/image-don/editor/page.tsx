@@ -68,6 +68,8 @@ import {
   Undo2,
   Redo2,
   Scaling,
+  Check,
+  XCircle
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import Image from 'next/image';
@@ -84,7 +86,6 @@ import { resizeImage } from '@/ai/flows/resize-image';
 const selectionTools = [
   { icon: Move, name: 'Move', shortcut: 'V' },
   { icon: BoxSelect, name: 'Marquee', shortcut: 'M' },
-  { icon: Lasso, name: 'Magnetic Lasso', shortcut: 'L' },
   { icon: Wand2, name: 'Magic Wand', shortcut: 'W' },
   { icon: Crop, name: 'Crop', shortcut: 'C' },
 ];
@@ -290,11 +291,14 @@ export default function ImageEditorPage() {
                 if (polygonPoints.length > 0) {
                     setPolygonPoints([]);
                 }
+                 if (selectionRect) {
+                    setSelectionRect(null);
+                }
             }
         };
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [handleUndo, handleRedo, polygonPoints]);
+    }, [handleUndo, handleRedo, polygonPoints, selectionRect]);
 
     useEffect(() => {
         if (['Text', 'Rectangle Tool'].includes(activeTool)) {
@@ -438,9 +442,22 @@ export default function ImageEditorPage() {
         setLoadingMessage(null);
       }
     };
+    
+    const handleApplyCrop = () => {
+        if (selectionRect) {
+            const cropPrompt = `The user selected a rectangular area from (${Math.round(selectionRect.x)}, ${Math.round(selectionRect.y)}) to (${Math.round(selectionRect.x + selectionRect.width)}, ${Math.round(selectionRect.y + selectionRect.height)}). Crop the image to this area.`;
+            runAiSmartSelection(cropPrompt);
+            setSelectionRect(null);
+        }
+    };
+
+    const handleCancelCrop = () => {
+        setSelectionRect(null);
+    };
 
     const handleMouseDown = (e: ReactMouseEvent<HTMLDivElement>) => {
       if (!canvasRef.current) return;
+      if (activeTool === 'Crop' && selectionRect) return; // Don't start new selection if crop is pending
       const rect = canvasRef.current.getBoundingClientRect();
       const x = (e.clientX - rect.left) / zoom;
       const y = (e.clientY - rect.top) / zoom;
@@ -451,10 +468,6 @@ export default function ImageEditorPage() {
           setSelectionRect({ x, y, width: 0, height: 0 });
       } else if (activeTool === 'Magic Wand') {
           runAiSmartSelection(`Select the object at position (${Math.round(x)}, ${Math.round(y)}) using a magic wand selection. Make the background transparent.`);
-      } else if (activeTool === 'Magnetic Lasso') {
-           setIsSelecting(true);
-          setStartPoint({ x, y });
-          setSelectionRect({ x, y, width: 0, height: 0 });
       } else if (activeTool === 'Text') {
           const textLayer = layers.find(l => l.id === activeLayer && l.type === 'text');
           if (!textLayer || !textLayer.visible) {
@@ -498,20 +511,18 @@ export default function ImageEditorPage() {
 
     const handleMouseUp = () => {
         if (isSelecting && selectionRect) {
-          setIsSelecting(false);
-          setStartPoint(null);
-          if (selectionRect.width > 5 || selectionRect.height > 5) {
-            if (activeTool === 'Marquee') {
-               const selectionPrompt = `The user selected a rectangular area from (${Math.round(selectionRect.x)}, ${Math.round(selectionRect.y)}) to (${Math.round(selectionRect.x + selectionRect.width)}, ${Math.round(selectionRect.y + selectionRect.height)}).`;
-               runAiSmartSelection(`${selectionPrompt} Select the main subject within this area and make the background transparent.`);
-            } else if (activeTool === 'Magnetic Lasso') {
-               const selectionPrompt = `The user selected a rectangular area from (${Math.round(selectionRect.x)}, ${Math.round(selectionRect.y)}) to (${Math.round(selectionRect.x + selectionRect.width)}, ${Math.round(selectionRect.y + selectionRect.height)}).`;
-               runAiSmartSelection(`${selectionPrompt} Select the subject by finding its magnetic boundary within this rectangular area and make the background transparent.`);
+            setIsSelecting(false);
+            setStartPoint(null);
+            if (selectionRect.width > 5 || selectionRect.height > 5) {
+                if (activeTool === 'Marquee') {
+                    const selectionPrompt = `The user selected a rectangular area from (${Math.round(selectionRect.x)}, ${Math.round(selectionRect.y)}) to (${Math.round(selectionRect.x + selectionRect.width)}, ${Math.round(selectionRect.y + selectionRect.height)}).`;
+                    runAiSmartSelection(`${selectionPrompt} Select the main subject within this area and make the background transparent.`);
+                    setSelectionRect(null);
+                }
             }
-          } 
-          if (activeTool !== 'Crop') {
-            setTimeout(() => setSelectionRect(null), 200);
-          }
+            if (activeTool !== 'Crop') {
+                setTimeout(() => setSelectionRect(null), 200);
+            }
         }
     };
     
@@ -580,16 +591,19 @@ export default function ImageEditorPage() {
       if (activeTool === 'Crop') { strokeStyle = 'hsl(var(--accent))'; }
 
       return (
-        <svg className="absolute top-0 left-0 w-full h-full pointer-events-none z-10">
-          {activeTool === 'Polygonal Lasso' && polygonPoints.length > 0 && (
-            <>
-              <polyline points={polygonPoints.map(p => `${p.x},${p.y}`).join(' ')} fill="none" stroke={strokeStyle} strokeWidth="1" strokeDasharray="4 2" />
-              {currentMousePos && ( <line x1={polygonPoints[polygonPoints.length - 1].x} y1={polygonPoints[polygonPoints.length - 1].y} x2={currentMousePos.x} y2={currentMousePos.y} stroke={strokeStyle} strokeWidth="1" strokeDasharray="4 2" /> )}
-              {polygonPoints.map((p, i) => ( <circle key={i} cx={p.x} cy={p.y} r="3" fill={strokeStyle} /> ))}
-            </>
-          )}
-          {selectionRect && ( <rect x={selectionRect.x} y={selectionRect.y} width={selectionRect.width} height={selectionRect.height} fill="none" stroke={strokeStyle} strokeWidth="1" strokeDasharray="4 2" /> )}
-        </svg>
+        <>
+            <svg className="absolute top-0 left-0 w-full h-full pointer-events-none z-10">
+            {selectionRect && ( <rect x={selectionRect.x} y={selectionRect.y} width={selectionRect.width} height={selectionRect.height} fill="rgba(0,0,0,0.3)" stroke={strokeStyle} strokeWidth="1" strokeDasharray="4 2" /> )}
+            </svg>
+            {activeTool === 'Crop' && selectionRect && (
+                <div className="absolute z-20 pointer-events-auto" style={{ left: selectionRect.x, top: selectionRect.y + selectionRect.height + 10 }}>
+                    <div className="flex gap-2">
+                        <Button size="sm" onClick={handleApplyCrop}><Check className="mr-1"/> Apply</Button>
+                        <Button size="sm" variant="secondary" onClick={handleCancelCrop}><XCircle className="mr-1"/> Cancel</Button>
+                    </div>
+                </div>
+            )}
+        </>
       );
   };
   
@@ -1025,3 +1039,4 @@ export default function ImageEditorPage() {
     </div>
   );
 }
+
