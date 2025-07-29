@@ -64,7 +64,9 @@ import {
   Squirrel,
   Search,
   Palette,
-  X
+  X,
+  Undo2,
+  Redo2,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import Image from 'next/image';
@@ -830,6 +832,9 @@ export default function ImageEditorPage() {
              {textAndShapeTools.map((tool) => ( <Button key={tool.name} variant={activeTool === tool.name ? 'secondary' : 'ghost'} size="icon" onClick={() => setActiveTool(tool.name)} title={`${tool.name} (${tool.shortcut})`}> <tool.icon className="w-5 h-5" /> </Button> ))}
             <Separator className="my-2"/>
              {navigationTools.map((tool) => ( <Button key={tool.name} variant={activeTool === tool.name ? 'secondary' : 'ghost'} size="icon" onClick={() => setActiveTool(tool.name)} title={`${tool.name} (${tool.shortcut})`}> <tool.icon className="w-5 h-5" /> </Button> ))}
+             <Separator className="my-2"/>
+             <Button variant="ghost" size="icon" onClick={handleUndo} disabled={historyIndex <= 0} title="Undo (Ctrl+Z)"> <Undo2 className="w-5 h-5"/> </Button>
+             <Button variant="ghost" size="icon" onClick={handleRedo} disabled={historyIndex >= history.length - 1} title="Redo (Ctrl+Y)"> <Redo2 className="w-5 h-5"/> </Button>
              <Separator className="my-2"/>
              <div className="w-10 h-10 rounded-md border-2 cursor-pointer" style={{ backgroundColor: foregroundColor, borderColor: foregroundColor === '#1A1A1A' ? 'hsl(var(--border))' : 'transparent' }} onClick={() => colorInputRef.current?.click()} title="Set Foreground Color" />
           </div>
