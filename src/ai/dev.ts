@@ -11,5 +11,4 @@ import '@/ai/flows/video-generation.ts';
 import '@/ai/flows/font-finder.ts';
 import '@/ai/flows/smart-selection.ts';
 import '@/ai/flows/resize-image.ts';
-import '@/ai/flows/music-generation.ts';
 import '@/ai/flows/autotune.ts';

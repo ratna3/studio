@@ -1007,19 +1007,33 @@ export default function MusicDonPage() {
         </div>
 
         <div className="grid grid-cols-2 gap-4">
-            <Card className="bg-card/80">
+           <Card className="bg-card/80">
                  <CardHeader>
-                    <CardTitle className="flex items-center gap-2 text-lg"><Music /> AI Music Generation</CardTitle>
+                    <CardTitle className="flex items-center gap-2 text-lg"><Music4 /> AI Auto-Tune</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-4">
-                    <textarea
-                        placeholder="e.g., 'A cinematic space opera theme with a choir'"
-                        value={prompt}
-                        onChange={(e) => setPrompt(e.target.value)}
-                        className="bg-input rounded-md p-2 w-full h-24"
-                    />
-                    <Button className="w-full" onClick={handleGenerateMusic} disabled={loading}>
-                        {loading ? <SnakeLoader /> : 'Generate Audio'}
+                    <div className="grid grid-cols-2 gap-4">
+                        <div>
+                            <Label>Key</Label>
+                             <Select value={autotuneKey} onValueChange={setAutotuneKey}>
+                                <SelectTrigger><SelectValue/></SelectTrigger>
+                                <SelectContent>
+                                    {musicalKeys.map(key => <SelectItem key={key} value={key}>{key}</SelectItem>)}
+                                </SelectContent>
+                            </Select>
+                        </div>
+                        <div>
+                            <Label>Scale</Label>
+                            <Select value={autotuneScale} onValueChange={setAutotuneScale}>
+                                <SelectTrigger><SelectValue/></SelectTrigger>
+                                <SelectContent>
+                                    {musicalScales.map(scale => <SelectItem key={scale} value={scale}>{scale}</SelectItem>)}
+                                </SelectContent>
+                            </Select>
+                        </div>
+                    </div>
+                    <Button className="w-full" onClick={handleApplyAutotune} disabled={loading || !selectedClipId}>
+                        {loading ? <SnakeLoader /> : 'Apply AI Auto-Tune'}
                     </Button>
                 </CardContent>
             </Card>
@@ -1069,4 +1083,3 @@ export default function MusicDonPage() {
     </div>
   );
 }
-
