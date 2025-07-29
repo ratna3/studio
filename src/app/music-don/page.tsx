@@ -109,7 +109,6 @@ export default function MusicDonPage() {
   
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
-  const playheadRef = useRef<HTMLDivElement>(null);
   const animationFrameRef = useRef<number>();
   const playingSourcesRef = useRef<AudioBufferSourceNode[]>([]);
   const playbackStartTimeRef = useRef(0);
@@ -682,13 +681,6 @@ export default function MusicDonPage() {
     }
   }, [isPlaying, totalDuration]);
 
-  useEffect(() => {
-    if (playheadRef.current) {
-        playheadRef.current.style.left = `${currentTime * PIXELS_PER_SECOND}px`;
-    }
-  }, [currentTime]);
-
-
   const handlePlay = () => {
     if (isPlaying || !audioContextRef.current) return;
     
@@ -912,7 +904,7 @@ export default function MusicDonPage() {
                     </div>
                   ))}
                 </div>
-                <div ref={playheadRef} className="absolute top-6 bottom-0 w-0.5 bg-red-500 z-20 pointer-events-none" />
+                
                 <div className="space-y-2 mt-2 h-[calc(100%-3rem)]">
                    {tracks.map(track => (
                     <div 
