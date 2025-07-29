@@ -79,11 +79,12 @@ import { findFont } from '@/ai/flows/font-finder';
 import { smartSelection } from '@/ai/flows/smart-selection';
 import { useToast } from '@/hooks/use-toast';
 import { SnakeLoader } from '@/components/common/SnakeLoader';
+import { resizeImage } from '@/ai/flows/resize-image';
 
 const selectionTools = [
   { icon: Move, name: 'Move', shortcut: 'V' },
   { icon: BoxSelect, name: 'Marquee', shortcut: 'M' },
-  { icon: GitBranch, name: 'Polygonal Lasso', shortcut: 'L' },
+  { icon: Lasso, name: 'Magnetic Lasso', shortcut: 'L' },
   { icon: Wand2, name: 'Magic Wand', shortcut: 'W' },
   { icon: Crop, name: 'Crop', shortcut: 'C' },
 ];
@@ -205,6 +206,7 @@ export default function ImageEditorPage() {
     const [foregroundColor, setForegroundColor] = useState('#00FFFF'); // Neon Cyan
     const colorInputRef = useRef<HTMLInputElement>(null);
     const [_canvasDimensions, _setCanvasDimensions] = useState({ width: 800, height: 600 });
+    const [imageDimensions, setImageDimensions] = useState({ width: 0, height: 0 });
 
 
     // State for Undo/Redo
@@ -299,6 +301,16 @@ export default function ImageEditorPage() {
         }
     }, [activeTool, activePanel]);
 
+    useEffect(() => {
+        if (imageUrl) {
+            const img = document.createElement('img');
+            img.src = imageUrl;
+            img.onload = () => {
+                setImageDimensions({ width: img.naturalWidth, height: img.naturalHeight });
+            };
+        }
+    }, [imageUrl]);
+
     const toggleLayerVisibility = (id: number) => {
       const newLayers = layers.map(layer => 
           layer.id === id ? { ...layer, visible: !layer.visible } : layer
@@ -328,6 +340,7 @@ export default function ImageEditorPage() {
           img.src = newImageUrl;
           img.onload = () => {
             _setCanvasDimensions({ width: img.naturalWidth, height: img.naturalHeight });
+            setImageDimensions({ width: img.naturalWidth, height: img.naturalHeight });
             _setImageUrl(newImageUrl);
             const currentState = { imageUrl: newImageUrl, textElements, layers, adjustments: defaultAdjustments, canvasDimensions: { width: img.naturalWidth, height: img.naturalHeight } };
             pushToHistory(currentState);
@@ -430,19 +443,10 @@ export default function ImageEditorPage() {
           setSelectionRect({ x, y, width: 0, height: 0 });
       } else if (activeTool === 'Magic Wand') {
           runAiSmartSelection(`Select the object at position (${Math.round(x)}, ${Math.round(y)}) using a magic wand selection. Make the background transparent.`);
-      } else if (activeTool === 'Polygonal Lasso') {
-          const newPoint = { x, y };
-          if (polygonPoints.length > 0) {
-              const firstPoint = polygonPoints[0];
-              const distance = Math.sqrt(Math.pow(firstPoint.x - x, 2) + Math.pow(firstPoint.y - y, 2));
-              if (distance < 10) { // Close polygon
-                  setPolygonPoints(prev => [...prev, firstPoint]);
-                  runAiSmartSelection(`Select the area defined by the polygon: ${JSON.stringify([...polygonPoints, firstPoint])}. Make the background transparent.`);
-                  setTimeout(() => setPolygonPoints([]), 500); 
-                  return;
-              }
-          }
-          setPolygonPoints(prev => [...prev, newPoint]);
+      } else if (activeTool === 'Magnetic Lasso') {
+           setIsSelecting(true);
+          setStartPoint({ x, y });
+          setSelectionRect({ x, y, width: 0, height: 0 });
       } else if (activeTool === 'Text') {
           const textLayer = layers.find(l => l.id === activeLayer && l.type === 'text');
           if (!textLayer || !textLayer.visible) {
@@ -494,6 +498,8 @@ export default function ImageEditorPage() {
               runAiSmartSelection(`${selectionPrompt} Crop the image to this selection. Discard everything outside of this area.`);
             } else if (activeTool === 'Marquee') {
                runAiSmartSelection(`${selectionPrompt} Select the main subject within this area and make the background transparent.`);
+            } else if (activeTool === 'Magnetic Lasso') {
+               runAiSmartSelection(`${selectionPrompt} Select the subject by finding its magnetic boundary within this rectangular area and make the background transparent.`);
             }
           } 
           setTimeout(() => setSelectionRect(null), 200);
@@ -592,6 +598,41 @@ export default function ImageEditorPage() {
     }
   };
 
+  const handleApplyResize = async () => {
+    if (!imageUrl) return;
+
+    setLoading(true);
+    setLoadingMessage("Resizing image with AI...");
+    try {
+        const result = await resizeImage({
+            photoDataUri: imageUrl,
+            width: imageDimensions.width,
+            height: imageDimensions.height,
+        });
+
+        if (result.media) {
+            _setImageUrl(result.media);
+            _setCanvasDimensions({ width: imageDimensions.width, height: imageDimensions.height });
+            const currentState = { imageUrl: result.media, textElements, layers, adjustments, canvasDimensions: imageDimensions };
+            pushToHistory(currentState);
+            toast({
+                title: 'Image Resized!',
+                description: 'The image has been resized successfully.',
+            });
+        }
+    } catch (error) {
+        console.error("Error resizing image:", error);
+        toast({
+            variant: 'destructive',
+            title: 'Image Resize Failed',
+            description: 'Could not process the image resize.',
+        });
+    } finally {
+        setLoading(false);
+        setLoadingMessage(null);
+    }
+};
+
   const renderRightPanel = () => {
     switch(activePanel) {
       case 'text':
@@ -658,12 +699,14 @@ export default function ImageEditorPage() {
                   </div>
                 </div>
                 <div className="space-y-2">
-                  <Label>Image Dimensions (read-only)</Label>
-                  <div className="flex gap-2">
-                     <Input type="number" placeholder="Width" disabled/>
-                     <Input type="number" placeholder="Height" disabled/>
-                  </div>
-                   <p className="text-xs text-muted-foreground">Image resize coming soon!</p>
+                    <Label>Image Dimensions</Label>
+                    <div className="flex gap-2">
+                        <Input type="number" placeholder="Width" value={imageDimensions.width} onChange={e => setImageDimensions(d => ({ ...d, width: parseInt(e.target.value) || 0 }))} />
+                        <Input type="number" placeholder="Height" value={imageDimensions.height} onChange={e => setImageDimensions(d => ({ ...d, height: parseInt(e.target.value) || 0 }))} />
+                    </div>
+                    <Button onClick={handleApplyResize} disabled={loading || !imageUrl} className="w-full mt-2">
+                        Apply Image Resize
+                    </Button>
                 </div>
             </CardContent>
           </Card>
@@ -811,8 +854,8 @@ export default function ImageEditorPage() {
                         <MenubarSubTrigger>Adjustments</MenubarSubTrigger>
                         <MenubarSubContent>
                              <MenubarItem onClick={() => setActivePanel('brightness-contrast')}>Brightness/Contrast</MenubarItem>
-                             <MenubarItem disabled>Levels</MenubarItem>
-                             <MenubarItem disabled>Curves</MenubarItem>
+                             <MenubarItem onClick={() => runAiImageAction('Auto-adjust levels of the image to improve tonal range.', 'Auto-Adjusting Levels...')}>Levels</MenubarItem>
+                             <MenubarItem onClick={() => runAiImageAction('Apply an S-curve to the image to increase contrast.', 'Applying S-Curve...')}>Curves</MenubarItem>
                              <MenubarItem onClick={() => setActivePanel('hue-saturation')}>Hue/Saturation</MenubarItem>
                         </MenubarSubContent>
                     </MenubarSub>
