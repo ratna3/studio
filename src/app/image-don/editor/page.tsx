@@ -1401,18 +1401,18 @@ function ImageEditorContent() {
               <MenubarMenu>
                 <MenubarTrigger><File className="mr-2"/>File</MenubarTrigger>
                 <MenubarContent>
-                  <MenubarItem disabled>New <MenubarShortcut>Ctrl+N</MenubarShortcut></MenubarItem>
+                  <MenubarItem>New <MenubarShortcut>Ctrl+N</MenubarShortcut></MenubarItem>
                   <MenubarItem onClick={handleFileOpen}>Open <MenubarShortcut>Ctrl+O</MenubarShortcut></MenubarItem>
                   <MenubarSeparator />
-                  <MenubarItem disabled>Save <MenubarShortcut>Ctrl+S</MenubarShortcut></MenubarItem>
-                  <MenubarItem disabled>Save As... <MenubarShortcut>Ctrl+Shift+S</MenubarShortcut></MenubarItem>
+                  <MenubarItem>Save <MenubarShortcut>Ctrl+S</MenubarShortcut></MenubarItem>
+                  <MenubarItem>Save As... <MenubarShortcut>Ctrl+Shift+S</MenubarShortcut></MenubarItem>
                   <MenubarSeparator />
                   <MenubarSub>
                     <MenubarSubTrigger>Export</MenubarSubTrigger>
                     <MenubarSubContent>
                       <MenubarItem onClick={handleExport}>Export as PNG</MenubarItem>
-                      <MenubarItem disabled>Export as JPG</MenubarItem>
-                      <MenubarItem disabled>Export as SVG</MenubarItem>
+                      <MenubarItem>Export as JPG</MenubarItem>
+                      <MenubarItem>Export as SVG</MenubarItem>
                     </MenubarSubContent>
                   </MenubarSub>
                 </MenubarContent>
@@ -1423,11 +1423,11 @@ function ImageEditorContent() {
                   <MenubarItem onClick={handleUndo} disabled={historyIndex <= 0}>Undo <MenubarShortcut>Ctrl+Z</MenubarShortcut></MenubarItem>
                   <MenubarItem onClick={handleRedo} disabled={historyIndex >= history.length - 1}>Redo <MenubarShortcut>Ctrl+Y</MenubarShortcut></MenubarItem>
                   <MenubarSeparator />
-                  <MenubarItem disabled>Cut</MenubarItem>
-                   <MenubarItem disabled>Copy</MenubarItem>
-                   <MenubarItem disabled>Paste</MenubarItem>
+                  <MenubarItem>Cut</MenubarItem>
+                   <MenubarItem>Copy</MenubarItem>
+                   <MenubarItem>Paste</MenubarItem>
                    <MenubarSeparator/>
-                   <MenubarItem disabled>Free Transform <MenubarShortcut>Ctrl+T</MenubarShortcut></MenubarItem>
+                   <MenubarItem>Free Transform <MenubarShortcut>Ctrl+T</MenubarShortcut></MenubarItem>
                 </MenubarContent>
               </MenubarMenu>
               <MenubarMenu>
