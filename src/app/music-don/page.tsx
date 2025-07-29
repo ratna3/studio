@@ -31,7 +31,6 @@ import {
   Redo2,
 } from 'lucide-react';
 import {useToast} from '@/hooks/use-toast';
-import { musicGeneration } from '@/ai/flows/music-generation';
 import { cn } from '@/lib/utils';
 import { Slider } from '@/components/ui/slider';
 import { SnakeLoader } from '@/components/common/SnakeLoader';
@@ -305,46 +304,6 @@ export default function MusicDonPage() {
     }
     recordHistory();
   }
-
-  const handleGenerateMusic = async () => {
-    if (!prompt) {
-      toast({
-        variant: 'destructive',
-        title: 'Prompt is empty',
-        description: 'Please describe the audio you want to create.',
-      });
-      return;
-    }
-
-    setLoading(true);
-
-    try {
-      const result = await musicGeneration(prompt);
-      if (result.media) {
-        await addClipToTrack({
-          url: result.media,
-          prompt: prompt,
-          name: prompt,
-          start: currentTime,
-        }, activeTrackId);
-
-        toast({
-          title: 'Audio Generated!',
-          description: 'Your AI-created audio clip has been added to the timeline.',
-        });
-        setPrompt('');
-      }
-    } catch (error) {
-      console.error('Error generating music:', error);
-      toast({
-        variant: 'destructive',
-        title: 'An error occurred',
-        description: 'Failed to generate music from the AI.',
-      });
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const handleToggleRecording = async () => {
     if (isRecording) {
