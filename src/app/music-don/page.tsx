@@ -37,6 +37,7 @@ import { SnakeLoader } from '@/components/common/SnakeLoader';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { autotuneClip } from '@/ai/flows/autotune';
+import { AuthGuard } from '@/components/layout/AuthGuard';
 
 interface Clip {
   id: string;
@@ -67,7 +68,7 @@ const musicalScales = ['Major', 'Minor', 'Dorian', 'Phrygian', 'Lydian', 'Mixoly
 
 const PIXELS_PER_SECOND = 50;
 
-export default function MusicDonPage() {
+function MusicDonContent() {
   const [prompt, setPrompt] = useState('');
   const [loading, setLoading] = useState(false);
   const {toast} = useToast();
@@ -1023,5 +1024,14 @@ export default function MusicDonPage() {
       </main>
       <Footer />
     </div>
+  );
+}
+
+
+export default function MusicDonPage() {
+  return (
+    <AuthGuard>
+      <MusicDonContent />
+    </AuthGuard>
   );
 }

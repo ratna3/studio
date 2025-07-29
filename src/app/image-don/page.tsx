@@ -19,9 +19,10 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { SnakeLoader } from '@/components/common/SnakeLoader';
+import { AuthGuard } from '@/components/layout/AuthGuard';
 
 
-export default function ImageDonPage() {
+function ImageDonContent() {
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
@@ -219,5 +220,13 @@ export default function ImageDonPage() {
       </main>
       <Footer />
     </div>
+  );
+}
+
+export default function ImageDonPage() {
+  return (
+    <AuthGuard>
+      <ImageDonContent />
+    </AuthGuard>
   );
 }

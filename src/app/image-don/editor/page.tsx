@@ -1,5 +1,4 @@
 
-
 // src/app/image-don/editor/page.tsx
 'use client'
 
@@ -78,6 +77,7 @@ import { findFont } from '@/ai/flows/font-finder';
 import { useToast } from '@/hooks/use-toast';
 import { SnakeLoader } from '@/components/common/SnakeLoader';
 import { resizeImage } from '@/ai/flows/resize-image';
+import { AuthGuard } from '@/components/layout/AuthGuard';
 
 const selectionTools = [
   { icon: Move, name: 'Move', shortcut: 'V' },
@@ -186,7 +186,7 @@ const socialMediaPresets = {
 };
 
 
-export default function ImageEditorPage() {
+function ImageEditorContent() {
     const [activeTool, setActiveTool] = useState('Move');
     const [activePanel, setActivePanel] = useState<ActivePanel>('layers');
     const [activeLayer, setActiveLayer] = useState(1);
@@ -1591,5 +1591,13 @@ export default function ImageEditorPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function ImageEditorPage() {
+  return (
+    <AuthGuard>
+      <ImageEditorContent />
+    </AuthGuard>
   );
 }

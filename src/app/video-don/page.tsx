@@ -35,6 +35,7 @@ import { cn } from '@/lib/utils';
 import { Slider } from '@/components/ui/slider';
 import { Label } from '@/components/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { AuthGuard } from '@/components/layout/AuthGuard';
 
 // --- Types ---
 
@@ -86,7 +87,7 @@ const INITIAL_TRACKS: TimelineTrack[] = [
   { id: 'a1', name: "Audio 1", type: 'audio', clips: [], visible: true, locked: false },
 ];
 
-export default function VideoDonPage() {
+function VideoDonContent() {
   const [assets, setAssets] = useState<Asset[]>([]);
   const [tracks, setTracks] = useState<TimelineTrack[]>(INITIAL_TRACKS);
   const [selectedAssetId, setSelectedAssetId] = useState<string | null>(null);
@@ -687,5 +688,13 @@ const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
         </main>
       </div>
     </div>
+  );
+}
+
+export default function VideoDonPage() {
+  return (
+    <AuthGuard>
+      <VideoDonContent />
+    </AuthGuard>
   );
 }
