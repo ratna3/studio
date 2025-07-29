@@ -471,54 +471,45 @@ export default function ImageEditorPage() {
         });
     };
 
-    const runAiSmartSelection = async (prompt: string, selection: typeof selectionRect) => {
+    const runAiSmartSelection = async (prompt: string, selection: (Point & { width: number; height: number; }) | null) => {
         if (!imageUrl) {
             toast({ variant: 'destructive', title: 'No Image', description: 'Please load an image first.' });
             return;
         }
         setLoading(true);
         setLoadingMessage("AI is processing your selection...");
-
-        // Since we are moving away from AI-based cut, this will now be a manual copy to a new layer
-        const img = document.createElement('img');
-        img.src = imageUrl;
-        img.onload = () => {
-            const tempCanvas = document.createElement('canvas');
-            const ctx = tempCanvas.getContext('2d');
-            if (!ctx || !selection) return;
-
-            const scaleX = img.naturalWidth / canvasDimensions.width;
-            const scaleY = img.naturalHeight / canvasDimensions.height;
-
-            const cutX = selection.x * scaleX;
-            const cutY = selection.y * scaleY;
-            const cutWidth = selection.width * scaleX;
-            const cutHeight = selection.height * scaleY;
-            
-            tempCanvas.width = cutWidth;
-            tempCanvas.height = cutHeight;
-
-            ctx.drawImage(img, cutX, cutY, cutWidth, cutHeight, 0, 0, cutWidth, cutHeight);
-
-            const newLayer: Layer = {
-                id: Date.now(),
-                name: `Layer ${layers.length + 1}`,
-                visible: true,
-                locked: false,
-                opacity: 100,
-                blendMode: 'Normal',
-                type: 'image',
-                canvasDataUrl: tempCanvas.toDataURL('image/png'),
-                x: selection.x,
-                y: selection.y,
-            };
-            _setLayers(prev => [...prev, newLayer]);
-            setActiveLayer(newLayer.id);
-            recordHistory();
-            toast({
-                title: 'Selection Complete!',
-                description: 'The selected area has been added as a new layer.',
+    
+        try {
+            const result = await imageGeneration({
+                prompt,
+                photoDataUri: imageUrl,
             });
+    
+            if (result.media) {
+                 const newLayer: Layer = {
+                    id: Date.now(),
+                    name: `Layer ${layers.length + 1}`,
+                    visible: true,
+                    locked: false,
+                    opacity: 100,
+                    blendMode: 'Normal',
+                    type: 'image',
+                    canvasDataUrl: result.media,
+                    x: selection?.x ?? 0,
+                    y: selection?.y ?? 0,
+                };
+                _setLayers(prev => [...prev, newLayer]);
+                setActiveLayer(newLayer.id);
+                recordHistory();
+                toast({
+                    title: 'Selection Complete!',
+                    description: 'The selected subject has been added as a new layer.',
+                });
+            }
+        } catch (error) {
+            console.error("AI Smart Selection Error:", error);
+            toast({ variant: "destructive", title: "AI Selection Failed" });
+        } finally {
             setLoading(false);
             setLoadingMessage(null);
             setSelectionRect(null);
