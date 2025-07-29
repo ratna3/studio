@@ -501,12 +501,14 @@ export default function ImageEditorPage() {
           setIsSelecting(false);
           setStartPoint(null);
           if (selectionRect.width > 5 || selectionRect.height > 5) {
-            const selectionPrompt = `The user selected a rectangular area from (${Math.round(selectionRect.x)}, ${Math.round(selectionRect.y)}) to (${Math.round(selectionRect.x + selectionRect.width)}, ${Math.round(selectionRect.y + selectionRect.height)}).`;
             if (activeTool === 'Crop') {
-              runAiSmartSelection(`${selectionPrompt} Crop the image to this selection. Discard everything outside of this area.`);
+              const cropPrompt = `Crop the image to the rectangular area from (${Math.round(selectionRect.x)}, ${Math.round(selectionRect.y)}) to (${Math.round(selectionRect.x + selectionRect.width)}, ${Math.round(selectionRect.y + selectionRect.height)}). Discard everything outside of this area.`;
+              runAiSmartSelection(cropPrompt);
             } else if (activeTool === 'Marquee') {
+               const selectionPrompt = `The user selected a rectangular area from (${Math.round(selectionRect.x)}, ${Math.round(selectionRect.y)}) to (${Math.round(selectionRect.x + selectionRect.width)}, ${Math.round(selectionRect.y + selectionRect.height)}).`;
                runAiSmartSelection(`${selectionPrompt} Select the main subject within this area and make the background transparent.`);
             } else if (activeTool === 'Magnetic Lasso') {
+               const selectionPrompt = `The user selected a rectangular area from (${Math.round(selectionRect.x)}, ${Math.round(selectionRect.y)}) to (${Math.round(selectionRect.x + selectionRect.width)}, ${Math.round(selectionRect.y + selectionRect.height)}).`;
                runAiSmartSelection(`${selectionPrompt} Select the subject by finding its magnetic boundary within this rectangular area and make the background transparent.`);
             }
           } 
