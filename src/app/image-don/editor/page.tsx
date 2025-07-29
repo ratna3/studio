@@ -179,6 +179,7 @@ type Point = { x: number; y: number };
 type ActivePanel = 'layers' | 'text' | 'brightness-contrast' | 'hue-saturation' | 'resize';
 
 const socialMediaPresets = {
+  'original': { width: 0, height: 0, name: 'Original Image Size' }, // Placeholder, will be replaced
   'instagram-post': { width: 1080, height: 1080, name: 'Instagram Post (1:1)' },
   'instagram-story': { width: 1080, height: 1920, name: 'Instagram Story (9:16)' },
   'facebook-post': { width: 1200, height: 630, name: 'Facebook Post' },
@@ -208,6 +209,7 @@ export default function ImageEditorPage() {
     const [_canvasDimensions, _setCanvasDimensions] = useState({ width: 800, height: 600 });
     const [imageDimensions, setImageDimensions] = useState({ width: 0, height: 0 });
     const [zoom, setZoom] = useState(1);
+    const [selectedPreset, setSelectedPreset] = useState<string>('original');
 
 
     // State for Undo/Redo
@@ -308,9 +310,12 @@ export default function ImageEditorPage() {
             img.src = imageUrl;
             img.onload = () => {
                 setImageDimensions({ width: img.naturalWidth, height: img.naturalHeight });
+                if (selectedPreset === 'original') {
+                    _setCanvasDimensions({ width: img.naturalWidth, height: img.naturalHeight });
+                }
             };
         }
-    }, [imageUrl]);
+    }, [imageUrl, selectedPreset]);
 
     const toggleLayerVisibility = (id: number) => {
       const newLayers = layers.map(layer => 
@@ -340,10 +345,12 @@ export default function ImageEditorPage() {
           const img = document.createElement('img');
           img.src = newImageUrl;
           img.onload = () => {
-            _setCanvasDimensions({ width: img.naturalWidth, height: img.naturalHeight });
-            setImageDimensions({ width: img.naturalWidth, height: img.naturalHeight });
+            const newImageDimensions = { width: img.naturalWidth, height: img.naturalHeight };
+            _setCanvasDimensions(newImageDimensions);
+            setImageDimensions(newImageDimensions);
             _setImageUrl(newImageUrl);
-            const currentState = { imageUrl: newImageUrl, textElements, layers, adjustments: defaultAdjustments, canvasDimensions: { width: img.naturalWidth, height: img.naturalHeight } };
+            setSelectedPreset('original');
+            const currentState = { imageUrl: newImageUrl, textElements, layers, adjustments: defaultAdjustments, canvasDimensions: newImageDimensions };
             pushToHistory(currentState);
           };
         };
@@ -590,12 +597,23 @@ export default function ImageEditorPage() {
   }
   
   const handlePresetSelect = (presetKey: string) => {
-    const preset = socialMediaPresets[presetKey as keyof typeof socialMediaPresets];
-    if (preset) {
-        _setCanvasDimensions({ width: preset.width, height: preset.height });
-        // Optionally, record history here or on an 'Apply' button
-        const currentState = { imageUrl, textElements, layers, adjustments, canvasDimensions: { width: preset.width, height: preset.height } };
-        pushToHistory(currentState);
+    setSelectedPreset(presetKey);
+    if (presetKey === 'original') {
+        if(imageUrl) {
+            const img = document.createElement('img');
+            img.src = imageUrl;
+            img.onload = () => {
+                _setCanvasDimensions({ width: img.naturalWidth, height: img.naturalHeight });
+                recordHistory();
+            }
+        }
+    } else {
+        const preset = socialMediaPresets[presetKey as keyof typeof socialMediaPresets];
+        if (preset) {
+            _setCanvasDimensions({ width: preset.width, height: preset.height });
+            const currentState = { imageUrl, textElements, layers, adjustments, canvasDimensions: { width: preset.width, height: preset.height } };
+            pushToHistory(currentState);
+        }
     }
   };
 
@@ -691,8 +709,8 @@ export default function ImageEditorPage() {
             <CardContent className="p-4 space-y-6">
                  <div className="space-y-2">
                     <Label>Presets</Label>
-                    <Select onValueChange={handlePresetSelect}>
-                      <SelectTrigger><SelectValue placeholder="Select a social media preset..." /></SelectTrigger>
+                    <Select value={selectedPreset} onValueChange={handlePresetSelect}>
+                      <SelectTrigger><SelectValue placeholder="Select a preset..." /></SelectTrigger>
                       <SelectContent>
                         {Object.entries(socialMediaPresets).map(([key, preset]) => (
                             <SelectItem key={key} value={key}>{preset.name}</SelectItem>
