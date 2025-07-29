@@ -1,4 +1,3 @@
-
 // src/app/music-don/page.tsx
 'use client';
 
@@ -94,7 +93,6 @@ export default function MusicDonPage() {
   
   const audioContextRef = useRef<AudioContext | null>(null);
   const masterGainRef = useRef<GainNode | null>(null);
-  const analyserRef = useRef<AnalyserNode | null>(null);
   
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -104,62 +102,42 @@ export default function MusicDonPage() {
   const playingSourcesRef = useRef<AudioBufferSourceNode[]>([]);
   const playbackStartTimeRef = useRef(0);
   const pauseTimeRef = useRef(0);
-  const visualizerCanvasRef = useRef<HTMLCanvasElement>(null);
 
   const [autotuneKey, setAutotuneKey] = useState('C');
   const [autotuneScale, setAutotuneScale] = useState('Major');
   const [isRenamingTrackId, setIsRenamingTrackId] = useState<number | null>(null);
 
+  const [eq, setEq] = useState({ bass: 0, mid: 0, treble: 0 });
+  const bassFilterRef = useRef<BiquadFilterNode | null>(null);
+  const midFilterRef = useRef<BiquadFilterNode | null>(null);
+  const trebleFilterRef = useRef<BiquadFilterNode | null>(null);
 
-  const drawVisualizer = useCallback(() => {
-    animationFrameRef.current = requestAnimationFrame(drawVisualizer);
-    if (!analyserRef.current || !visualizerCanvasRef.current || !isPlaying) return;
-    
-    const bufferLength = analyserRef.current.frequencyBinCount;
-    const dataArray = new Uint8Array(bufferLength);
-    analyserRef.current.getByteFrequencyData(dataArray);
 
-    const canvas = visualizerCanvasRef.current;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    
-    const primaryColorStr = getComputedStyle(document.documentElement).getPropertyValue('--primary').trim();
-    const accentColorStr = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
-
-    const barWidth = (canvas.width / bufferLength) * 2.5;
-    let x = 0;
-
-    for (let i = 0; i < bufferLength; i++) {
-        const barHeight = dataArray[i];
-
-        const gradient = ctx.createLinearGradient(0, canvas.height, 0, canvas.height - barHeight);
-        gradient.addColorStop(0, `hsl(${primaryColorStr})`);
-        gradient.addColorStop(1, `hsl(${accentColorStr})`);
-
-        ctx.fillStyle = gradient;
-        ctx.shadowColor = `hsl(${accentColorStr} / 0.5)`;
-        ctx.shadowBlur = 10;
-
-        ctx.fillRect(x, canvas.height - barHeight, barWidth, barHeight);
-        x += barWidth + 1;
-    }
-  }, [isPlaying]);
-  
   useEffect(() => {
     const context = new (window.AudioContext || (window as any).webkitAudioContext)();
     audioContextRef.current = context;
     masterGainRef.current = context.createGain();
-    
-    analyserRef.current = context.createAnalyser();
-    analyserRef.current.fftSize = 256;
 
-    masterGainRef.current.connect(analyserRef.current);
-    analyserRef.current.connect(context.destination);
-    
-    animationFrameRef.current = requestAnimationFrame(drawVisualizer);
+    // Setup EQ Filters
+    bassFilterRef.current = context.createBiquadFilter();
+    bassFilterRef.current.type = 'lowshelf';
+    bassFilterRef.current.frequency.value = 250;
 
+    midFilterRef.current = context.createBiquadFilter();
+    midFilterRef.current.type = 'peaking';
+    midFilterRef.current.frequency.value = 1000;
+    midFilterRef.current.Q.value = 1;
+
+    trebleFilterRef.current = context.createBiquadFilter();
+    trebleFilterRef.current.type = 'highshelf';
+    trebleFilterRef.current.frequency.value = 4000;
+    
+    // Connect EQ chain: bass -> mid -> treble -> masterGain -> destination
+    bassFilterRef.current.connect(midFilterRef.current);
+    midFilterRef.current.connect(trebleFilterRef.current);
+    trebleFilterRef.current.connect(masterGainRef.current);
+    masterGainRef.current.connect(context.destination);
+    
     const handleKeyDown = (e: KeyboardEvent) => {
         if((e.key === 'Delete' || e.key === 'Backspace') && selectedClipId) {
             handleDeleteClip(selectedClipId);
@@ -174,7 +152,19 @@ export default function MusicDonPage() {
         }
         window.removeEventListener('keydown', handleKeyDown);
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedClipId]);
+
+  const handleEqChange = (band: 'bass' | 'mid' | 'treble', value: number) => {
+    setEq(prev => ({ ...prev, [band]: value }));
+    if (band === 'bass' && bassFilterRef.current) {
+        bassFilterRef.current.gain.value = value;
+    } else if (band === 'mid' && midFilterRef.current) {
+        midFilterRef.current.gain.value = value;
+    } else if (band === 'treble' && trebleFilterRef.current) {
+        trebleFilterRef.current.gain.value = value;
+    }
+  };
 
   const loadAudioToBuffer = async (url: string): Promise<AudioBuffer | undefined> => {
     if (!audioContextRef.current) return;
@@ -303,6 +293,13 @@ export default function MusicDonPage() {
     const file = event.target.files?.[0];
     if (file) {
         const url = URL.createObjectURL(file);
+        const audioBuffer = await loadAudioToBuffer(url);
+        if (audioBuffer) {
+          const newDuration = audioBuffer.duration;
+          if (newDuration > totalDuration) {
+            setTotalDuration(Math.ceil(newDuration) + 20);
+          }
+        }
         await addClipToTrack({
             url: url,
             name: file.name,
@@ -339,6 +336,26 @@ export default function MusicDonPage() {
         );
         
         const masterGain = offlineCtx.createGain();
+
+        const bass = offlineCtx.createBiquadFilter();
+        bass.type = 'lowshelf';
+        bass.frequency.value = 250;
+        bass.gain.value = eq.bass;
+
+        const mid = offlineCtx.createBiquadFilter();
+        mid.type = 'peaking';
+        mid.frequency.value = 1000;
+        mid.Q.value = 1;
+        mid.gain.value = eq.mid;
+
+        const treble = offlineCtx.createBiquadFilter();
+        treble.type = 'highshelf';
+        treble.frequency.value = 4000;
+        treble.gain.value = eq.treble;
+
+        bass.connect(mid);
+        mid.connect(treble);
+        treble.connect(masterGain);
         masterGain.connect(offlineCtx.destination);
 
 
@@ -347,7 +364,7 @@ export default function MusicDonPage() {
 
             const trackGainNode = offlineCtx.createGain();
             trackGainNode.gain.value = track.volume / 100;
-            trackGainNode.connect(masterGain);
+            trackGainNode.connect(bass);
 
             track.clips.forEach(clip => {
                 if(clip.buffer) {
@@ -469,8 +486,11 @@ export default function MusicDonPage() {
                 const newClip = { ...clip };
                 if (isTrimming.handle === 'start') {
                   const originalEnd = newClip.end;
+                  const duration = originalEnd - newClip.start;
                   newClip.start = Math.max(0, newTime);
-                  if(newClip.start >= originalEnd) newClip.start = originalEnd - 0.1;
+                  if (newClip.start >= originalEnd) newClip.start = originalEnd - 0.1;
+                   // Adjust end to maintain duration
+                  newClip.end = newClip.start + duration;
                 } else {
                   newClip.end = Math.max(newClip.start + 0.1, newTime);
                 }
@@ -489,7 +509,9 @@ export default function MusicDonPage() {
                     ...track,
                     clips: track.clips.map(clip => {
                         if (clip.id === isMoving.clipId) {
-                            return { ...clip, start: Math.max(0, isMoving.originalStart + dSeconds) };
+                            const duration = clip.end - clip.start;
+                            const newStart = Math.max(0, isMoving.originalStart + dSeconds);
+                            return { ...clip, start: newStart, end: newStart + duration };
                         }
                         return clip;
                     })
@@ -501,13 +523,15 @@ export default function MusicDonPage() {
   };
 
   const handleTimelineMouseUp = () => {
-      if (isTrimming) setIsTrimming(null);
+      if (isTrimming) {
+        setIsTrimming(null);
+      }
       if (isMoving) {
           const { clipId, trackId } = isMoving;
           const track = tracks.find(t => t.id === trackId);
           const clip = track?.clips.find(c => c.id === clipId);
           if (clip) {
-              const duration = clip.end - clip.start;
+              const duration = clip.buffer?.duration ?? (clip.end - clip.start);
               const newEnd = clip.start + duration;
               setTracks(prev => prev.map(t => t.id === trackId ? {
                   ...t,
@@ -634,7 +658,7 @@ export default function MusicDonPage() {
           
           const trackGainNode = audioContextRef.current!.createGain();
           trackGainNode.gain.value = track.volume / 100;
-          trackGainNode.connect(masterGainRef.current!);
+          trackGainNode.connect(bassFilterRef.current!);
           source.connect(trackGainNode);
           
           const offset = Math.max(0, pauseTimeRef.current - clip.start);
@@ -647,7 +671,6 @@ export default function MusicDonPage() {
     });
 
     requestAnimationFrame(updatePlayhead);
-    requestAnimationFrame(drawVisualizer);
   };
   
   const handlePause = () => {
@@ -895,10 +918,42 @@ export default function MusicDonPage() {
             </Card>
             <Card className="bg-card/80">
                <CardHeader>
-                  <CardTitle className="flex items-center gap-2 text-lg"><Waves/> Audio Visualizer</CardTitle>
+                  <CardTitle className="flex items-center gap-2 text-lg"><SlidersHorizontal/> Professional DJ Equalizer</CardTitle>
                </CardHeader>
-              <CardContent className="p-4 flex justify-center items-center h-48">
-                <canvas ref={visualizerCanvasRef} width="600" height="150" />
+              <CardContent className="p-4 flex justify-around items-center h-48">
+                    <div className="flex flex-col items-center gap-2">
+                       <Label>Bass</Label>
+                       <Slider
+                          orientation="vertical"
+                          value={[eq.bass]}
+                          onValueChange={(v) => handleEqChange('bass', v[0])}
+                          min={-10} max={10} step={1}
+                          className="h-32"
+                       />
+                       <span className="text-xs font-mono">{eq.bass.toFixed(1)} dB</span>
+                    </div>
+                     <div className="flex flex-col items-center gap-2">
+                       <Label>Mid</Label>
+                       <Slider
+                          orientation="vertical"
+                          value={[eq.mid]}
+                          onValueChange={(v) => handleEqChange('mid', v[0])}
+                           min={-10} max={10} step={1}
+                          className="h-32"
+                       />
+                       <span className="text-xs font-mono">{eq.mid.toFixed(1)} dB</span>
+                    </div>
+                     <div className="flex flex-col items-center gap-2">
+                       <Label>Treble</Label>
+                       <Slider
+                          orientation="vertical"
+                          value={[eq.treble]}
+                          onValueChange={(v) => handleEqChange('treble', v[0])}
+                           min={-10} max={10} step={1}
+                          className="h-32"
+                       />
+                       <span className="text-xs font-mono">{eq.treble.toFixed(1)} dB</span>
+                    </div>
               </CardContent>
             </Card>
         </div>
