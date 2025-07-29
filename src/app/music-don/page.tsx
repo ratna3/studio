@@ -20,7 +20,7 @@ import {
   Plus,
 } from 'lucide-react';
 import {useToast} from '@/hooks/use-toast';
-import {textToSpeech} from '@/ai/flows/text-to-speech';
+import { musicGeneration } from '@/ai/flows/music-generation';
 import { cn } from '@/lib/utils';
 import { Slider } from '@/components/ui/slider';
 import { SnakeLoader } from '@/components/common/SnakeLoader';
@@ -70,7 +70,7 @@ export default function MusicDonPage() {
     setLoading(true);
 
     try {
-      const result = await textToSpeech(prompt);
+      const result = await musicGeneration(prompt);
       if (result.media) {
         setTracks((prevTracks) => {
           const newTracks = [...prevTracks];
@@ -199,7 +199,7 @@ export default function MusicDonPage() {
                 className="w-full"
               >
                 {loading ? <SnakeLoader /> : <Music />}
-                Generate & Add to Timeline
+                Generate Music
               </Button>
           </CardContent>
         </Card>
