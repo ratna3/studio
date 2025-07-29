@@ -19,6 +19,8 @@ import {
   Move,
   Plus,
   StopCircle,
+  Upload,
+  Download,
 } from 'lucide-react';
 import {useToast} from '@/hooks/use-toast';
 import { musicGeneration } from '@/ai/flows/music-generation';
@@ -33,6 +35,7 @@ interface Clip {
   url: string;
   prompt?: string;
   name: string;
+  buffer?: AudioBuffer;
 }
 interface Track {
   id: number;
@@ -73,6 +76,47 @@ export default function MusicDonPage() {
   const timelineRef = useRef<HTMLDivElement>(null);
   const [isTrimming, setIsTrimming] = useState<{clipId: string, handle: 'start' | 'end'} | null>(null);
   const [dragStartX, setDragStartX] = useState(0);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const audioContextRef = useRef<AudioContext | null>(null);
+
+
+  useEffect(() => {
+    // Initialize AudioContext on client-side
+    audioContextRef.current = new (window.AudioContext || (window as any).webkitAudioContext)();
+  }, []);
+
+
+  const loadAudioToBuffer = async (url: string): Promise<AudioBuffer | undefined> => {
+    if (!audioContextRef.current) return;
+    try {
+        const response = await fetch(url);
+        const arrayBuffer = await response.arrayBuffer();
+        const audioBuffer = await audioContextRef.current.decodeAudioData(arrayBuffer);
+        return audioBuffer;
+    } catch (e) {
+        console.error("Failed to load audio data", e);
+        toast({ variant: 'destructive', title: "Audio Load Error", description: "Could not load one of the audio clips."});
+    }
+  };
+
+  const addClipToTrack = async (clipData: Omit<Clip, 'id' | 'buffer' | 'end'>) => {
+    const audioBuffer = await loadAudioToBuffer(clipData.url);
+    if (!audioBuffer) return;
+    
+    const newClip: Clip = {
+        ...clipData,
+        id: `${Date.now()}-${Math.random()}`,
+        end: clipData.start + audioBuffer.duration,
+        buffer: audioBuffer,
+    };
+    
+    setTracks(prevTracks => prevTracks.map(track => {
+        if(track.id === activeTrackId) {
+            return { ...track, clips: [...track.clips, newClip]};
+        }
+        return track;
+    }));
+  }
 
   const handleGenerateMusic = async () => {
     if (!prompt) {
@@ -89,21 +133,11 @@ export default function MusicDonPage() {
     try {
       const result = await musicGeneration(prompt);
       if (result.media) {
-        setTracks((prevTracks) => {
-          const newTracks = [...prevTracks];
-          const targetTrack = newTracks.find(t => t.id === activeTrackId) || newTracks[0];
-          if (targetTrack) {
-            const newClip: Clip = {
-              id: `${Date.now()}-${Math.random()}`,
-              url: result.media,
-              prompt: prompt,
-              name: prompt,
-              start: 0,
-              end: 10, // Dummy duration
-            };
-            targetTrack.clips.push(newClip);
-          }
-          return newTracks;
+        await addClipToTrack({
+          url: result.media,
+          prompt: prompt,
+          name: prompt,
+          start: 0,
         });
 
         toast({
@@ -126,12 +160,10 @@ export default function MusicDonPage() {
 
   const handleToggleRecording = async () => {
     if (isRecording) {
-      // Stop recording
       mediaRecorderRef.current?.stop();
       setIsRecording(false);
       toast({ title: 'Recording stopped.' });
     } else {
-      // Start recording
       try {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
         mediaRecorderRef.current = new MediaRecorder(stream);
@@ -145,23 +177,12 @@ export default function MusicDonPage() {
           const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/wav' });
           const audioUrl = URL.createObjectURL(audioBlob);
           
-          setTracks((prevTracks) => {
-            const newTracks = [...prevTracks];
-            const targetTrack = newTracks.find(t => t.id === activeTrackId) || newTracks[0];
-            if (targetTrack) {
-              const newClip: Clip = {
-                id: `${Date.now()}-${Math.random()}`,
-                url: audioUrl,
-                name: `Recording ${new Date().toLocaleTimeString()}`,
-                start: 0,
-                end: 10, // Dummy duration, could be calculated
-              };
-              targetTrack.clips.push(newClip);
-            }
-            return newTracks;
+          addClipToTrack({
+            url: audioUrl,
+            name: `Recording ${new Date().toLocaleTimeString()}`,
+            start: 0,
           });
           
-          // Clean up the stream tracks
           stream.getTracks().forEach(track => track.stop());
         };
 
@@ -179,6 +200,146 @@ export default function MusicDonPage() {
       }
     }
   };
+
+  const handleUploadClick = () => {
+    fileInputRef.current?.click();
+  };
+
+  const handleFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (file) {
+        const url = URL.createObjectURL(file);
+        await addClipToTrack({
+            url: url,
+            name: file.name,
+            start: 0,
+        });
+        toast({ title: "File Uploaded", description: `${file.name} has been added to the timeline.`});
+    }
+  }
+
+   const handleExport = async () => {
+    if (!audioContextRef.current) {
+        toast({ variant: "destructive", title: "Audio engine not ready" });
+        return;
+    }
+    setLoading(true);
+    toast({ title: "Exporting project..." });
+
+    try {
+        const maxDuration = tracks.reduce((max, track) => {
+            const trackMax = track.clips.reduce((clipMax, clip) => Math.max(clipMax, clip.end), 0);
+            return Math.max(max, trackMax);
+        }, 0);
+
+        if (maxDuration === 0) {
+            toast({ variant: "destructive", title: "Project is empty" });
+            setLoading(false);
+            return;
+        }
+
+        const offlineCtx = new OfflineAudioContext(
+            audioContextRef.current.destination.channelCount,
+            audioContextRef.current.sampleRate * maxDuration,
+            audioContextRef.current.sampleRate
+        );
+
+        tracks.forEach(track => {
+            if (track.isMuted) return;
+
+            const trackGainNode = offlineCtx.createGain();
+            trackGainNode.gain.value = track.volume / 100;
+            trackGainNode.connect(offlineCtx.destination);
+
+            track.clips.forEach(clip => {
+                if(clip.buffer) {
+                    const source = offlineCtx.createBufferSource();
+                    source.buffer = clip.buffer;
+                    source.connect(trackGainNode);
+                    source.start(clip.start);
+                    source.stop(clip.end);
+                }
+            });
+        });
+
+        const renderedBuffer = await offlineCtx.startRendering();
+        const wav = bufferToWav(renderedBuffer);
+        const blob = new Blob([new DataView(wav)], { type: 'audio/wav' });
+        
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = 'don-ai-music-export.wav';
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        
+        toast({ title: "Export complete!", description: "Your project has been downloaded as a WAV file." });
+
+    } catch (e) {
+        console.error("Export failed", e);
+        toast({ variant: "destructive", title: "Export Failed", description: "An error occurred while exporting your project." });
+    } finally {
+        setLoading(false);
+    }
+  };
+
+  // This function converts an AudioBuffer to a WAV file (as an ArrayBuffer)
+  // Author: @matt-diamond, with modifications.
+  const bufferToWav = (buffer: AudioBuffer) => {
+    const numOfChan = buffer.numberOfChannels,
+          length = buffer.length * numOfChan * 2 + 44,
+          wavBuffer = new ArrayBuffer(length),
+          view = new DataView(wavBuffer),
+          channels = [],
+          sampleRate = buffer.sampleRate;
+
+    let offset = 0,
+        pos = 0;
+
+    // write WAVE header
+    setUint32(0x46464952);                         // "RIFF"
+    setUint32(length - 8);                         // file length - 8
+    setUint32(0x45564157);                         // "WAVE"
+
+    setUint32(0x20746d66);                         // "fmt " chunk
+    setUint32(16);                                 // length = 16
+    setUint16(1);                                  // PCM (uncompressed)
+    setUint16(numOfChan);
+    setUint32(sampleRate);
+    setUint32(sampleRate * 2 * numOfChan);         // avg. bytes/sec
+    setUint16(numOfChan * 2);                      // block-align
+    setUint16(16);                                 // 16-bit
+
+    setUint32(0x61746164);                         // "data" - chunk
+    setUint32(length - pos - 4);                   // chunk length
+
+    function setUint16(data: number) {
+      view.setUint16(pos, data, true);
+      pos += 2;
+    }
+
+    function setUint32(data: number) {
+      view.setUint32(pos, data, true);
+      pos += 4;
+    }
+
+    // write interleaved data
+    for(let i = 0; i < buffer.numberOfChannels; i++) {
+        channels.push(buffer.getChannelData(i));
+    }
+
+    while(pos < length) {
+      for(let i = 0; i < numOfChan; i++) {             // interleave channels
+        let sample = Math.max(-1, Math.min(1, channels[i][offset])); // clamp
+        sample = (0.5 + sample < 0 ? sample * 32768 : sample * 32767) | 0; // scale to 16-bit signed int
+        view.setInt16(pos, sample, true);          // write 16-bit sample
+        pos += 2;
+      }
+      offset++                                     // next source sample
+    }
+    
+    return wavBuffer;
+  }
   
   const timelineWidth = 1000; // pixels
   const totalSeconds = 60;
@@ -215,8 +376,6 @@ export default function MusicDonPage() {
         })
       }))
     );
-    // We don't reset dragStartX here to make updates relative to initial drag point,
-    // but a more robust solution would store original clip values on mouseDown
   };
 
   const handleTimelineMouseUp = () => {
@@ -231,9 +390,11 @@ export default function MusicDonPage() {
         <Card className="bg-card/80">
           <CardContent className="p-2 flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <Button variant="ghost" size="icon"><Move/></Button>
-              <Button variant="ghost" size="icon"><Scissors/></Button>
-              <Button variant="ghost" size="icon" onClick={handleToggleRecording} className={cn(isRecording && "text-destructive")}>
+              <input type="file" ref={fileInputRef} onChange={handleFileChange} className="hidden" accept="audio/*" />
+              <Button variant="ghost" size="icon" title="Upload Audio" onClick={handleUploadClick}><Upload/></Button>
+              <Button variant="ghost" size="icon" title="Export Project" onClick={handleExport} disabled={loading}><Download/></Button>
+              <Button variant="ghost" size="icon" title="Cut"><Scissors/></Button>
+              <Button variant="ghost" size="icon" title="Record Audio" onClick={handleToggleRecording} className={cn(isRecording && "text-destructive")}>
                 {isRecording ? <StopCircle /> : <Mic/>}
               </Button>
             </div>
@@ -336,7 +497,7 @@ export default function MusicDonPage() {
                 disabled={loading || !prompt}
                 className="w-full"
               >
-                {loading ? <SnakeLoader /> : <Music />}
+                {loading && !prompt ? <SnakeLoader /> : <Music />}
                 Generate Music
               </Button>
           </CardContent>
