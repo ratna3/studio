@@ -23,7 +23,8 @@ import {
   Download,
   SlidersHorizontal,
   Waves,
-  Music4
+  Music4,
+  Trash2,
 } from 'lucide-react';
 import {useToast} from '@/hooks/use-toast';
 import { musicGeneration } from '@/ai/flows/music-generation';
@@ -81,13 +82,14 @@ export default function MusicDonPage() {
   ]);
   const [activeTrackId, setActiveTrackId] = useState(1);
   const [selectedClipId, setSelectedClipId] = useState<string | null>(null);
+  const [activeTool, setActiveTool] = useState<'move' | 'trim' | 'cut'>('move');
   const [isRecording, setIsRecording] = useState(false);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
   
   const timelineRef = useRef<HTMLDivElement>(null);
   const [isTrimming, setIsTrimming] = useState<{clipId: string, handle: 'start' | 'end'} | null>(null);
-  const [dragStartX, setDragStartX] = useState(0);
+  const [isMoving, setIsMoving] = useState<{clipId: string, trackId: number, startX: number, originalStart: number} | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   
   const audioContextRef = useRef<AudioContext | null>(null);
@@ -106,15 +108,16 @@ export default function MusicDonPage() {
 
   const [autotuneKey, setAutotuneKey] = useState('C');
   const [autotuneScale, setAutotuneScale] = useState('Major');
+  const [isRenamingTrackId, setIsRenamingTrackId] = useState<number | null>(null);
 
 
   const drawVisualizer = useCallback(() => {
     animationFrameRef.current = requestAnimationFrame(drawVisualizer);
-    if (!analyserRef.current || !visualizerCanvasRef.current) return;
+    if (!analyserRef.current || !visualizerCanvasRef.current || !isPlaying) return;
     
     const bufferLength = analyserRef.current.frequencyBinCount;
     const dataArray = new Uint8Array(bufferLength);
-    analyserRef.current.getByteTimeDomainData(dataArray);
+    analyserRef.current.getByteFrequencyData(dataArray);
 
     const canvas = visualizerCanvasRef.current;
     const ctx = canvas.getContext('2d');
@@ -125,47 +128,24 @@ export default function MusicDonPage() {
     const primaryColorStr = getComputedStyle(document.documentElement).getPropertyValue('--primary').trim();
     const accentColorStr = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
 
-    const parseHsl = (hslStr: string): number[] => {
-        const result = hslStr.match(/(\d+(\.\d+)?)/g);
-        if (result) {
-          return result.map(Number);
-        }
-        return [0, 0, 0];
-    }
-
-    const primaryColor = parseHsl(primaryColorStr);
-    const accentColor = parseHsl(accentColorStr);
-
-    const gradient = ctx.createLinearGradient(0, 0, canvas.width, 0);
-    gradient.addColorStop(0, `hsl(${primaryColor[0]}, ${primaryColor[1]}%, ${primaryColor[2]}%)`);
-    gradient.addColorStop(1, `hsl(${accentColor[0]}, ${accentColor[1]}%, ${accentColor[2]}%)`);
-    
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = gradient;
-    ctx.shadowBlur = 10;
-    ctx.shadowColor = `hsl(${primaryColor[0]}, ${primaryColor[1]}%, 50%)`;
-
-    ctx.beginPath();
-    const sliceWidth = canvas.width * 1.0 / bufferLength;
+    const barWidth = (canvas.width / bufferLength) * 2.5;
     let x = 0;
 
     for (let i = 0; i < bufferLength; i++) {
-        const v = dataArray[i] / 128.0;
-        const y = v * canvas.height / 2;
+        const barHeight = dataArray[i];
 
-        if (i === 0) {
-            ctx.moveTo(x, y);
-        } else {
-            ctx.lineTo(x, y);
-        }
+        const gradient = ctx.createLinearGradient(0, canvas.height, 0, canvas.height - barHeight);
+        gradient.addColorStop(0, `hsl(${primaryColorStr})`);
+        gradient.addColorStop(1, `hsl(${accentColorStr})`);
 
-        x += sliceWidth;
+        ctx.fillStyle = gradient;
+        ctx.shadowColor = `hsl(${accentColorStr} / 0.5)`;
+        ctx.shadowBlur = 10;
+
+        ctx.fillRect(x, canvas.height - barHeight, barWidth, barHeight);
+        x += barWidth + 1;
     }
-
-    ctx.lineTo(canvas.width, canvas.height / 2);
-    ctx.stroke();
-
-  }, []);
+  }, [isPlaying]);
   
   useEffect(() => {
     const context = new (window.AudioContext || (window as any).webkitAudioContext)();
@@ -173,21 +153,28 @@ export default function MusicDonPage() {
     masterGainRef.current = context.createGain();
     
     analyserRef.current = context.createAnalyser();
-    analyserRef.current.fftSize = 2048;
+    analyserRef.current.fftSize = 256;
 
     masterGainRef.current.connect(analyserRef.current);
     analyserRef.current.connect(context.destination);
     
     animationFrameRef.current = requestAnimationFrame(drawVisualizer);
 
+    const handleKeyDown = (e: KeyboardEvent) => {
+        if((e.key === 'Delete' || e.key === 'Backspace') && selectedClipId) {
+            handleDeleteClip(selectedClipId);
+        }
+    }
+    window.addEventListener('keydown', handleKeyDown);
+
     return () => {
         context.close();
         if(animationFrameRef.current) {
             cancelAnimationFrame(animationFrameRef.current);
         }
+        window.removeEventListener('keydown', handleKeyDown);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [selectedClipId]);
 
   const loadAudioToBuffer = async (url: string): Promise<AudioBuffer | undefined> => {
     if (!audioContextRef.current) return;
@@ -221,7 +208,7 @@ export default function MusicDonPage() {
     }));
 
     if (newClip.end > totalDuration) {
-        setTotalDuration(Math.ceil(newClip.end));
+        setTotalDuration(Math.ceil(newClip.end) + 20);
     }
   }
 
@@ -244,7 +231,7 @@ export default function MusicDonPage() {
           url: result.media,
           prompt: prompt,
           name: prompt,
-          start: 0,
+          start: currentTime,
         }, activeTrackId);
 
         toast({
@@ -287,7 +274,7 @@ export default function MusicDonPage() {
           addClipToTrack({
             url: audioUrl,
             name: `Recording ${new Date().toLocaleTimeString()}`,
-            start: 0,
+            start: currentTime,
           }, activeTrackId);
           
           stream.getTracks().forEach(track => track.stop());
@@ -405,37 +392,37 @@ export default function MusicDonPage() {
           channels = [],
           sampleRate = buffer.sampleRate;
 
-    let offset = 0,
-        pos = 0;
+    let pos = 0;
 
-    setUint32(0x46464952);                         // "RIFF"
-    setUint32(length - 8);                         // file length - 8
-    setUint32(0x45564157);                         // "WAVE"
-    setUint32(0x20746d66);                         // "fmt " chunk
-    setUint32(16);                                 // length = 16
-    setUint16(1);                                  // PCM (uncompressed)
-    setUint16(numOfChan);
-    setUint32(sampleRate);
-    setUint32(sampleRate * 2 * numOfChan);         // avg. bytes/sec
-    setUint16(numOfChan * 2);                      // block-align
-    setUint16(16);                                 // 16-bit
-    setUint32(0x61746164);                         // "data" - chunk
-    setUint32(length - pos - 4);                   // chunk length
-
-    function setUint16(data: number) {
+    const setUint16 = (data: number) => {
       view.setUint16(pos, data, true);
       pos += 2;
     }
 
-    function setUint32(data: number) {
+    const setUint32 = (data: number) => {
       view.setUint32(pos, data, true);
       pos += 4;
     }
+
+    setUint32(0x46464952); // "RIFF"
+    setUint32(length - 8); // file length - 8
+    setUint32(0x45564157); // "WAVE"
+    setUint32(0x20746d66); // "fmt " chunk
+    setUint32(16); // length = 16
+    setUint16(1); // PCM (uncompressed)
+    setUint16(numOfChan);
+    setUint32(sampleRate);
+    setUint32(sampleRate * 2 * numOfChan); // avg. bytes/sec
+    setUint16(numOfChan * 2); // block-align
+    setUint16(16); // 16-bit
+    setUint32(0x61746164); // "data" - chunk
+    setUint32(length - pos - 4); // chunk length
 
     for(let i = 0; i < buffer.numberOfChannels; i++) {
         channels.push(buffer.getChannelData(i));
     }
 
+    let offset = 0;
     while(pos < length) {
       for(let i = 0; i < numOfChan; i++) {
         let sample = Math.max(-1, Math.min(1, channels[i][offset]));
@@ -449,43 +436,156 @@ export default function MusicDonPage() {
     return wavBuffer;
   }
   
+  const handleClipMouseDown = (e: ReactMouseEvent, clipId: string, trackId: number) => {
+    e.stopPropagation();
+    setSelectedClipId(clipId);
+    
+    if(activeTool === 'move') {
+        const clip = tracks.find(t => t.id === trackId)?.clips.find(c => c.id === clipId);
+        if(clip) {
+            setIsMoving({ clipId, trackId, startX: e.clientX, originalStart: clip.start });
+        }
+    }
+  }
+
   const handleTrimMouseDown = (e: ReactMouseEvent, clipId: string, handle: 'start' | 'end') => {
       e.stopPropagation();
+      setActiveTool('trim');
       setIsTrimming({ clipId, handle });
-      setDragStartX(e.clientX);
   };
   
   const handleTimelineMouseMove = (e: ReactMouseEvent) => {
-    if (!isTrimming || !timelineRef.current) return;
-    
-    const dx = e.clientX - dragStartX;
-    const dSeconds = dx / PIXELS_PER_SECOND;
-    
-    setTracks(currentTracks => 
-      currentTracks.map(track => ({
-        ...track,
-        clips: track.clips.map(clip => {
-          if (clip.id === isTrimming.clipId) {
-            const newClip = { ...clip };
-            if (isTrimming.handle === 'start') {
-              newClip.start = Math.max(0, clip.start + dSeconds);
-              if(newClip.start >= newClip.end) newClip.start = newClip.end - 0.1;
-            } else {
-              newClip.end = Math.min(totalDuration, clip.end + dSeconds);
-              if(newClip.end <= newClip.start) newClip.end = newClip.start + 0.1;
+    if (!timelineRef.current) return;
+    const timelineRect = timelineRef.current.getBoundingClientRect();
+    const mouseX = e.clientX - timelineRect.left;
+
+    if (isTrimming) {
+        const newTime = mouseX / PIXELS_PER_SECOND;
+        setTracks(currentTracks => 
+          currentTracks.map(track => ({
+            ...track,
+            clips: track.clips.map(clip => {
+              if (clip.id === isTrimming.clipId) {
+                const newClip = { ...clip };
+                if (isTrimming.handle === 'start') {
+                  const originalEnd = newClip.end;
+                  newClip.start = Math.max(0, newTime);
+                  if(newClip.start >= originalEnd) newClip.start = originalEnd - 0.1;
+                } else {
+                  newClip.end = Math.max(newClip.start + 0.1, newTime);
+                }
+                return newClip;
+              }
+              return clip;
+            })
+          }))
+        );
+    } else if (isMoving) {
+        const dx = e.clientX - isMoving.startX;
+        const dSeconds = dx / PIXELS_PER_SECOND;
+        setTracks(currentTracks => currentTracks.map(track => {
+            if (track.id === isMoving.trackId) {
+                return {
+                    ...track,
+                    clips: track.clips.map(clip => {
+                        if (clip.id === isMoving.clipId) {
+                            return { ...clip, start: Math.max(0, isMoving.originalStart + dSeconds) };
+                        }
+                        return clip;
+                    })
+                }
             }
-            return newClip;
-          }
-          return clip;
-        })
-      }))
-    );
+            return track;
+        }));
+    }
   };
 
   const handleTimelineMouseUp = () => {
-      setIsTrimming(null);
+      if (isTrimming) setIsTrimming(null);
+      if (isMoving) {
+          const { clipId, trackId } = isMoving;
+          const track = tracks.find(t => t.id === trackId);
+          const clip = track?.clips.find(c => c.id === clipId);
+          if (clip) {
+              const duration = clip.end - clip.start;
+              const newEnd = clip.start + duration;
+              setTracks(prev => prev.map(t => t.id === trackId ? {
+                  ...t,
+                  clips: t.clips.map(c => c.id === clipId ? {...c, end: newEnd} : c)
+              } : t));
+
+              if (newEnd > totalDuration) {
+                  setTotalDuration(Math.ceil(newEnd) + 20);
+              }
+          }
+          setIsMoving(null);
+      }
+      setActiveTool('move');
   };
-  
+
+  const handleDeleteClip = (clipId: string) => {
+    setTracks(prev => prev.map(track => ({
+        ...track,
+        clips: track.clips.filter(clip => clip.id !== clipId)
+    })));
+    setSelectedClipId(null);
+    toast({title: "Clip Deleted"});
+  }
+
+  const handleSplitClip = (e: ReactMouseEvent, clipId: string, trackId: number) => {
+    if(activeTool !== 'cut' || !timelineRef.current) return;
+    
+    const timelineRect = timelineRef.current.getBoundingClientRect();
+    const splitTime = (e.clientX - timelineRect.left) / PIXELS_PER_SECOND;
+
+    let clipToSplit: Clip | undefined;
+    let trackOfClip: Track | undefined;
+    
+    for(const track of tracks) {
+        const clip = track.clips.find(c => c.id === clipId);
+        if(clip) {
+            clipToSplit = clip;
+            trackOfClip = track;
+            break;
+        }
+    }
+
+    if(!clipToSplit || !trackOfClip || splitTime <= clipToSplit.start || splitTime >= clipToSplit.end) {
+        return;
+    }
+
+    const firstPart = {...clipToSplit, end: splitTime};
+    const secondPart = {
+        ...clipToSplit,
+        id: `${Date.now()}-${Math.random()}`,
+        start: splitTime,
+    };
+    
+    setTracks(prev => prev.map(t => {
+        if(t.id === trackOfClip!.id) {
+            return {
+                ...t,
+                clips: [...t.clips.filter(c => c.id !== clipId), firstPart, secondPart]
+            }
+        }
+        return t;
+    }));
+    toast({ title: 'Clip Split' });
+  }
+
+  const handleDeleteTrack = (trackId: number) => {
+      setTracks(prev => prev.filter(t => t.id !== trackId));
+      if (activeTrackId === trackId) {
+          setActiveTrackId(tracks[0]?.id || 0);
+      }
+      toast({title: "Track Deleted"});
+  }
+
+  const handleRenameTrack = (trackId: number, newName: string) => {
+      setTracks(prev => prev.map(t => t.id === trackId ? {...t, name: newName} : t));
+      setIsRenamingTrackId(null);
+  }
+
   const updatePlayhead = useCallback(() => {
     if (!isPlaying) {
       if(animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current);
@@ -495,14 +595,23 @@ export default function MusicDonPage() {
     if (audioContextRef.current) {
         const elapsedTime = audioContextRef.current.currentTime - playbackStartTimeRef.current;
         const newCurrentTime = pauseTimeRef.current + elapsedTime;
-        setCurrentTime(newCurrentTime);
-
-        if (playheadRef.current) {
-            playheadRef.current.style.left = `${newCurrentTime * PIXELS_PER_SECOND}px`;
+        
+        if(newCurrentTime > totalDuration) {
+            setIsPlaying(false);
+            pauseTimeRef.current = 0;
+            setCurrentTime(0);
+        } else {
+            setCurrentTime(newCurrentTime);
         }
     }
     animationFrameRef.current = requestAnimationFrame(updatePlayhead);
-  }, [isPlaying]);
+  }, [isPlaying, totalDuration]);
+
+  useEffect(() => {
+    if (playheadRef.current) {
+        playheadRef.current.style.left = `${currentTime * PIXELS_PER_SECOND}px`;
+    }
+  }, [currentTime]);
 
 
   const handlePlay = () => {
@@ -514,6 +623,8 @@ export default function MusicDonPage() {
 
     const soloTrack = tracks.find(t => t.isSolo);
     const tracksToPlay = soloTrack ? [soloTrack] : tracks.filter(t => !t.isMuted);
+
+    playingSourcesRef.current = [];
 
     tracksToPlay.forEach(track => {
       track.clips.forEach(clip => {
@@ -535,7 +646,8 @@ export default function MusicDonPage() {
       });
     });
 
-    animationFrameRef.current = requestAnimationFrame(updatePlayhead);
+    requestAnimationFrame(updatePlayhead);
+    requestAnimationFrame(drawVisualizer);
   };
   
   const handlePause = () => {
@@ -554,20 +666,14 @@ export default function MusicDonPage() {
 
   const handleRewind = () => {
     const newTime = Math.max(0, currentTime - 5);
-    setCurrentTime(newTime);
     pauseTimeRef.current = newTime;
-    if (playheadRef.current) {
-      playheadRef.current.style.left = `${newTime * PIXELS_PER_SECOND}px`;
-    }
+    setCurrentTime(newTime);
   };
 
   const handleFastForward = () => {
     const newTime = Math.min(totalDuration, currentTime + 5);
-    setCurrentTime(newTime);
     pauseTimeRef.current = newTime;
-     if (playheadRef.current) {
-      playheadRef.current.style.left = `${newTime * PIXELS_PER_SECOND}px`;
-    }
+    setCurrentTime(newTime);
   };
 
   const formatTime = (timeInSeconds: number) => {
@@ -646,7 +752,7 @@ export default function MusicDonPage() {
               <input type="file" ref={fileInputRef} onChange={handleFileChange} className="hidden" accept="audio/*" />
               <Button variant="ghost" size="icon" title="Upload Audio" onClick={handleUploadClick}><Upload/></Button>
               <Button variant="ghost" size="icon" title="Export Project" onClick={handleExport} disabled={loading}><Download/></Button>
-              <Button variant="ghost" size="icon" title="Cut"><Scissors/></Button>
+              <Button variant={activeTool === 'cut' ? 'secondary' : 'ghost'} size="icon" title="Cut Tool" onClick={() => setActiveTool('cut')}><Scissors/></Button>
               <Button variant="ghost" size="icon" title="Record Audio" onClick={handleToggleRecording} className={cn(isRecording && "text-destructive")}>
                 {isRecording ? <StopCircle /> : <Mic/>}
               </Button>
@@ -663,17 +769,34 @@ export default function MusicDonPage() {
         </Card>
 
         <div className="flex-grow flex gap-4">
-          <div className="w-64 flex flex-col gap-2">
+          <div className="w-72 flex flex-col gap-2">
             {tracks.map((track, trackIndex) => (
                 <Card 
                   key={track.id}
                   className={cn(
-                    "p-2 space-y-2 bg-card/80 cursor-pointer",
+                    "p-2 space-y-2 bg-card/80 cursor-pointer relative group",
                     activeTrackId === track.id && "ring-2 ring-primary"
                   )}
                   onClick={() => setActiveTrackId(track.id)}
                 >
-                    <p className="font-bold truncate">{track.name}</p>
+                    <div className="flex items-center justify-between">
+                         {isRenamingTrackId === track.id ? (
+                            <input
+                                type="text"
+                                defaultValue={track.name}
+                                onBlur={(e) => handleRenameTrack(track.id, e.target.value)}
+                                onKeyDown={(e) => { if(e.key === 'Enter') handleRenameTrack(track.id, e.currentTarget.value) }}
+                                autoFocus
+                                className="bg-transparent border-b border-primary outline-none font-bold truncate"
+                            />
+                        ) : (
+                            <p className="font-bold truncate" onDoubleClick={() => setIsRenamingTrackId(track.id)}>{track.name}</p>
+                        )}
+                        <Button variant="ghost" size="icon" className="h-6 w-6 opacity-0 group-hover:opacity-100" onClick={() => handleDeleteTrack(track.id)}>
+                            <Trash2 className="h-4 w-4 text-destructive"/>
+                        </Button>
+                    </div>
+
                     <div className="flex items-center gap-2">
                         <Button size="sm" variant={track.isMuted ? 'destructive' : 'outline'} onClick={(e) => { e.stopPropagation(); setTracks(tracks.map(t => t.id === track.id ? {...t, isMuted: !t.isMuted} : t))}}>M</Button>
                         <Button size="sm" variant={track.isSolo ? 'accent' : 'outline'} onClick={(e) => { e.stopPropagation(); setTracks(tracks.map(t => t.id === track.id ? {...t, isSolo: !t.isSolo} : t))}}>S</Button>
@@ -686,7 +809,7 @@ export default function MusicDonPage() {
           </div>
 
           <Card className="flex-grow bg-card/50 p-2 overflow-x-auto">
-             <div ref={timelineRef} className="relative" style={{width: `${totalDuration * PIXELS_PER_SECOND}px`}}>
+             <div ref={timelineRef} className="relative h-full" style={{width: `${totalDuration * PIXELS_PER_SECOND}px`}}>
                 <div className="h-6 flex items-center border-b border-border">
                   {Array.from({ length: Math.ceil(totalDuration / 5) }).map((_, i) => (
                     <div key={i} className="text-xs text-muted-foreground text-left border-l border-border/50 pl-1" style={{ width: `${PIXELS_PER_SECOND * 5}px`}}>
@@ -694,8 +817,8 @@ export default function MusicDonPage() {
                     </div>
                   ))}
                 </div>
-                <div ref={playheadRef} className="absolute top-6 bottom-0 w-0.5 bg-red-500 z-20" style={{ left: '0px' }} />
-                <div className="space-y-2 mt-2">
+                <div ref={playheadRef} className="absolute top-6 bottom-0 w-0.5 bg-red-500 z-20" />
+                <div className="space-y-2 mt-2 h-[calc(100%-3rem)]">
                    {tracks.map(track => (
                     <div 
                       key={track.id}
@@ -708,18 +831,23 @@ export default function MusicDonPage() {
                       {track.clips.map(clip => (
                         <div 
                            key={clip.id}
-                           className={cn("absolute h-full bg-primary/50 border border-primary rounded-md p-2 overflow-hidden flex items-center group cursor-pointer", selectedClipId === clip.id && "ring-2 ring-accent")}
+                           className={cn("absolute h-full bg-primary/50 border border-primary rounded-md p-2 overflow-hidden flex items-center group", 
+                            selectedClipId === clip.id && "ring-2 ring-accent z-10",
+                            activeTool === 'move' && 'cursor-move',
+                            activeTool === 'cut' && 'cursor-crosshair'
+                           )}
                            style={{
                               left: `${clip.start * PIXELS_PER_SECOND}px`,
                               width: `${(clip.end - clip.start) * PIXELS_PER_SECOND}px`
                            }}
-                           onClick={(e) => {e.stopPropagation(); setSelectedClipId(clip.id)}}
+                           onMouseDown={(e) => handleClipMouseDown(e, clip.id, track.id)}
+                           onClick={(e) => handleSplitClip(e, clip.id, track.id)}
                         >
                             <div 
                                 onMouseDown={(e) => handleTrimMouseDown(e, clip.id, 'start')}
                                 className="absolute left-0 top-0 h-full w-2 cursor-ew-resize bg-primary/50 opacity-0 group-hover:opacity-100 z-10"
                             />
-                            <p className="text-xs text-primary-foreground truncate">{clip.name}</p>
+                            <p className="text-xs text-primary-foreground truncate pointer-events-none">{clip.name}</p>
                             <div 
                                 onMouseDown={(e) => handleTrimMouseDown(e, clip.id, 'end')}
                                 className="absolute right-0 top-0 h-full w-2 cursor-ew-resize bg-primary/50 opacity-0 group-hover:opacity-100 z-10"
