@@ -11,10 +11,12 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { codeGenerationAssistant } from '@/ai/flows/code-generator';
 import { bugDetectionAssistant, type BugDetectionAssistantOutput } from '@/ai/flows/bug-detector';
 import { codeExplanationAssistant } from '@/ai/flows/code-explainer';
-import { Wand2, Bug, Search, Lightbulb } from 'lucide-react';
+import { Wand2, Bug, Search } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 import { SnakeLoader } from '../common/SnakeLoader';
+import { Label } from '@/components/ui/label';
+import { Separator } from '@/components/ui/separator';
 
 type AssistantAction = 'generate' | 'explain' | 'detect';
 
@@ -47,6 +49,8 @@ export const AIIDEPage = () => {
         case 'generate':
           if (!prompt) {
             toast({ variant: 'destructive', title: 'Prompt is empty', description: 'Please describe what you want to build.' });
+            setLoading(false);
+            setActiveAction(null);
             return;
           }
           result = await codeGenerationAssistant({ description: prompt, language });
@@ -56,6 +60,8 @@ export const AIIDEPage = () => {
         case 'detect':
           if (!code) {
              toast({ variant: 'destructive', title: 'No code to analyze', description: 'Please enter some code to detect bugs.' });
+             setLoading(false);
+             setActiveAction(null);
              return;
           }
           result = await bugDetectionAssistant({ code, language });
@@ -64,6 +70,8 @@ export const AIIDEPage = () => {
         case 'explain':
            if (!code) {
              toast({ variant: 'destructive', title: 'No code to explain', description: 'Please enter some code to explain.' });
+             setLoading(false);
+             setActiveAction(null);
              return;
            }
           result = await codeExplanationAssistant({ code, language });
@@ -85,10 +93,10 @@ export const AIIDEPage = () => {
   
   const renderOutput = () => {
     if (loading && activeAction !== 'generate') return <div className="flex items-center justify-center h-full"><SnakeLoader className="h-8 w-8 text-primary" /></div>;
-    if (!output) return <p className="text-muted-foreground text-center">AI response will appear here.</p>;
+    if (!output) return <p className="text-muted-foreground text-center p-4">AI response will appear here.</p>;
 
     if (output.explanation) {
-      return <div className="prose prose-invert max-w-none p-4">{output.explanation}</div>;
+      return <div className="prose prose-invert max-w-none p-4 whitespace-pre-wrap">{output.explanation}</div>;
     }
 
     if (output.bugs) {
@@ -121,7 +129,7 @@ export const AIIDEPage = () => {
       return <p className="text-muted-foreground p-4 text-center">No bugs found. Your code looks clean!</p>;
     }
 
-    return <p className="text-muted-foreground text-center">Unsupported output format.</p>;
+    return <p className="text-muted-foreground text-center p-4">Unsupported output format.</p>;
   }
 
   return (
