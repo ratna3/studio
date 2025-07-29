@@ -208,6 +208,9 @@ export default function ImageEditorPage() {
     const [isMoving, setIsMoving] = useState(false);
     const [moveStart, setMoveStart] = useState<{ x: number, y: number, layerX: number, layerY: number } | null>(null);
     const [smudgePath, setSmudgePath] = useState<Point[]>([]);
+    const mainCanvasContainerRef = useRef<HTMLDivElement>(null);
+    const [isPanning, setIsPanning] = useState(false);
+    const [panStart, setPanStart] = useState<{ x: number, y: number, scrollLeft: number, scrollTop: number } | null>(null);
 
 
     // State for Undo/Redo
@@ -673,6 +676,7 @@ export default function ImageEditorPage() {
     const handleMouseDown = (e: ReactMouseEvent<HTMLDivElement>) => {
       if (!canvasRef.current) return;
       if (activeTool === 'Crop' && selectionRect) return;
+
       const rect = canvasRef.current.getBoundingClientRect();
       const x = (e.clientX - rect.left) / zoom;
       const y = (e.clientY - rect.top) / zoom;
@@ -739,6 +743,16 @@ export default function ImageEditorPage() {
           } else {
             toast({ variant: 'destructive', title: 'Layer Locked', description: 'Cannot move a locked layer.' });
           }
+      } else if (activeTool === 'Hand Tool') {
+        setIsPanning(true);
+        if (mainCanvasContainerRef.current) {
+            setPanStart({
+                x: e.clientX,
+                y: e.clientY,
+                scrollLeft: mainCanvasContainerRef.current.scrollLeft,
+                scrollTop: mainCanvasContainerRef.current.scrollTop
+            });
+        }
       }
     };
 
@@ -775,6 +789,11 @@ export default function ImageEditorPage() {
             const dx = (e.clientX - moveStart.x) / zoom;
             const dy = (e.clientY - moveStart.y) / zoom;
             _setLayers(layers.map(l => l.id === activeLayer ? { ...l, x: moveStart.layerX + dx, y: moveStart.layerY + dy } : l));
+        } else if (isPanning && panStart && mainCanvasContainerRef.current) {
+            const dx = e.clientX - panStart.x;
+            const dy = e.clientY - panStart.y;
+            mainCanvasContainerRef.current.scrollLeft = panStart.scrollLeft - dx;
+            mainCanvasContainerRef.current.scrollTop = panStart.scrollTop - dy;
         }
     };
     
@@ -826,6 +845,9 @@ export default function ImageEditorPage() {
             setIsMoving(false);
             setMoveStart(null);
             recordHistory();
+        } else if (isPanning) {
+            setIsPanning(false);
+            setPanStart(null);
         }
     };
 
@@ -1322,8 +1344,8 @@ export default function ImageEditorPage() {
              <div className="w-10 h-10 rounded-md border-2 cursor-pointer" style={{ backgroundColor: brushColor, borderColor: brushColor === '#1A1A1A' ? 'hsl(var(--border))' : 'transparent' }} onClick={() => colorInputRef.current?.click()} title="Set Brush Color" />
           </div>
 
-          <main className="flex-grow flex items-center justify-center bg-background/80 overflow-auto p-4">
-             <div ref={canvasRef} className={cn("relative bg-muted/20 shadow-lg bg-white origin-center", ['Brush', 'Pencil', 'Eraser', 'Paint Bucket', 'Color Picker', 'Pen Tool'].includes(activeTool) ? 'cursor-crosshair' : (activeTool === 'Text' ? 'cursor-text' : (activeTool === 'Move' ? 'cursor-move' : 'cursor-default')))} onClick={handleCanvasClick} onMouseDown={handleMouseDown} onMouseMove={handleMouseMove} onMouseUp={handleMouseUp} onMouseLeave={handleMouseUp} style={{ width: `${canvasDimensions.width}px`, height: `${canvasDimensions.height}px`, transform: `scale(${zoom})` }}>
+          <main ref={mainCanvasContainerRef} className="flex-grow flex items-center justify-center bg-background/80 overflow-auto p-4" onMouseUp={handleMouseUp} onMouseMove={handleMouseMove} onMouseLeave={handleMouseUp}>
+             <div ref={canvasRef} className={cn("relative bg-muted/20 shadow-lg bg-white origin-top-left", ['Brush', 'Pencil', 'Eraser', 'Paint Bucket', 'Color Picker', 'Pen Tool'].includes(activeTool) ? 'cursor-crosshair' : (activeTool === 'Text' ? 'cursor-text' : (activeTool === 'Move' ? 'cursor-move' : (activeTool === 'Hand Tool' ? (isPanning ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-default'))))} onClick={handleCanvasClick} onMouseDown={handleMouseDown} style={{ width: `${canvasDimensions.width}px`, height: `${canvasDimensions.height}px`, transform: `scale(${zoom})` }}>
                 
                 {layers.filter(l => l.visible).map(layer => {
                     const style: React.CSSProperties = {
