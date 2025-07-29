@@ -55,6 +55,8 @@ interface Track {
 const musicalKeys = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 const musicalScales = ['Major', 'Minor', 'Dorian', 'Phrygian', 'Lydian', 'Mixolydian', 'Locrian'];
 
+const PIXELS_PER_SECOND = 50;
+
 export default function MusicDonPage() {
   const [prompt, setPrompt] = useState('');
   const [loading, setLoading] = useState(false);
@@ -94,6 +96,7 @@ export default function MusicDonPage() {
   
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
+  const [totalDuration, setTotalDuration] = useState(60);
   const playheadRef = useRef<HTMLDivElement>(null);
   const animationFrameRef = useRef<number>();
   const playingSourcesRef = useRef<AudioBufferSourceNode[]>([]);
@@ -105,29 +108,7 @@ export default function MusicDonPage() {
   const [autotuneScale, setAutotuneScale] = useState('Major');
 
 
-  useEffect(() => {
-    const context = new (window.AudioContext || (window as any).webkitAudioContext)();
-    audioContextRef.current = context;
-    masterGainRef.current = context.createGain();
-    
-    analyserRef.current = context.createAnalyser();
-    analyserRef.current.fftSize = 256;
-
-    masterGainRef.current.connect(analyserRef.current);
-    analyserRef.current.connect(context.destination);
-    
-    drawVisualizer();
-
-    return () => {
-        context.close();
-        if(animationFrameRef.current) {
-            cancelAnimationFrame(animationFrameRef.current);
-        }
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const drawVisualizer = () => {
+  const drawVisualizer = useCallback(() => {
     animationFrameRef.current = requestAnimationFrame(drawVisualizer);
     if (!analyserRef.current || !visualizerCanvasRef.current) return;
     
@@ -151,12 +132,12 @@ export default function MusicDonPage() {
         const primaryColorStr = getComputedStyle(document.documentElement).getPropertyValue('--primary').trim();
         const accentColorStr = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
 
-        const parseHsl = (hslStr: string) => {
-          const result = hslStr.match(/(\d+(\.\d+)?)/g);
-          if (result) {
-            return result.map(Number);
-          }
-          return [0, 0, 0];
+        const parseHsl = (hslStr: string): number[] => {
+            const result = hslStr.match(/(\d+(\.\d+)?)/g);
+            if (result) {
+              return result.map(Number);
+            }
+            return [0, 0, 0];
         }
 
         const primaryColor = parseHsl(primaryColorStr);
@@ -171,8 +152,29 @@ export default function MusicDonPage() {
         
         x += barWidth + 1;
     }
-  }
+  }, []);
+  
+  useEffect(() => {
+    const context = new (window.AudioContext || (window as any).webkitAudioContext)();
+    audioContextRef.current = context;
+    masterGainRef.current = context.createGain();
+    
+    analyserRef.current = context.createAnalyser();
+    analyserRef.current.fftSize = 256;
 
+    masterGainRef.current.connect(analyserRef.current);
+    analyserRef.current.connect(context.destination);
+    
+    animationFrameRef.current = requestAnimationFrame(drawVisualizer);
+
+    return () => {
+        context.close();
+        if(animationFrameRef.current) {
+            cancelAnimationFrame(animationFrameRef.current);
+        }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const loadAudioToBuffer = async (url: string): Promise<AudioBuffer | undefined> => {
     if (!audioContextRef.current) return;
@@ -204,6 +206,10 @@ export default function MusicDonPage() {
         }
         return track;
     }));
+
+    if (newClip.end > totalDuration) {
+        setTotalDuration(Math.ceil(newClip.end));
+    }
   }
 
   const handleGenerateMusic = async () => {
@@ -430,10 +436,6 @@ export default function MusicDonPage() {
     return wavBuffer;
   }
   
-  const timelineWidth = 1000;
-  const totalSeconds = 60;
-  const pixelsPerSecond = timelineWidth / totalSeconds;
-  
   const handleTrimMouseDown = (e: ReactMouseEvent, clipId: string, handle: 'start' | 'end') => {
       e.stopPropagation();
       setIsTrimming({ clipId, handle });
@@ -444,7 +446,7 @@ export default function MusicDonPage() {
     if (!isTrimming || !timelineRef.current) return;
     
     const dx = e.clientX - dragStartX;
-    const dSeconds = dx / pixelsPerSecond;
+    const dSeconds = dx / PIXELS_PER_SECOND;
     
     setTracks(currentTracks => 
       currentTracks.map(track => ({
@@ -456,7 +458,7 @@ export default function MusicDonPage() {
               newClip.start = Math.max(0, clip.start + dSeconds);
               if(newClip.start >= newClip.end) newClip.start = newClip.end - 0.1;
             } else {
-              newClip.end = Math.min(totalSeconds, clip.end + dSeconds);
+              newClip.end = Math.min(totalDuration, clip.end + dSeconds);
               if(newClip.end <= newClip.start) newClip.end = newClip.start + 0.1;
             }
             return newClip;
@@ -483,11 +485,11 @@ export default function MusicDonPage() {
         setCurrentTime(newCurrentTime);
 
         if (playheadRef.current) {
-            playheadRef.current.style.left = `${newCurrentTime * pixelsPerSecond}px`;
+            playheadRef.current.style.left = `${newCurrentTime * PIXELS_PER_SECOND}px`;
         }
     }
     animationFrameRef.current = requestAnimationFrame(updatePlayhead);
-  }, [isPlaying, pixelsPerSecond]);
+  }, [isPlaying]);
 
 
   const handlePlay = () => {
@@ -542,16 +544,16 @@ export default function MusicDonPage() {
     setCurrentTime(newTime);
     pauseTimeRef.current = newTime;
     if (playheadRef.current) {
-      playheadRef.current.style.left = `${newTime * pixelsPerSecond}px`;
+      playheadRef.current.style.left = `${newTime * PIXELS_PER_SECOND}px`;
     }
   };
 
   const handleFastForward = () => {
-    const newTime = Math.min(totalSeconds, currentTime + 5);
+    const newTime = Math.min(totalDuration, currentTime + 5);
     setCurrentTime(newTime);
     pauseTimeRef.current = newTime;
      if (playheadRef.current) {
-      playheadRef.current.style.left = `${newTime * pixelsPerSecond}px`;
+      playheadRef.current.style.left = `${newTime * PIXELS_PER_SECOND}px`;
     }
   };
 
@@ -643,7 +645,7 @@ export default function MusicDonPage() {
               </Button>
               <Button variant="ghost" size="icon" onClick={handleFastForward}><FastForward /></Button>
             </div>
-            <div className="text-2xl font-mono w-32 text-center">{formatTime(currentTime)}</div>
+            <div className="text-2xl font-mono w-40 text-center">{formatTime(currentTime)}</div>
           </CardContent>
         </Card>
 
@@ -671,10 +673,10 @@ export default function MusicDonPage() {
           </div>
 
           <Card className="flex-grow bg-card/50 p-2 overflow-x-auto">
-             <div ref={timelineRef} className="relative" style={{width: `${timelineWidth}px`}}>
+             <div ref={timelineRef} className="relative" style={{width: `${totalDuration * PIXELS_PER_SECOND}px`}}>
                 <div className="h-6 flex items-center border-b border-border">
-                  {Array.from({ length: totalSeconds / 5 + 1 }).map((_, i) => (
-                    <div key={i} className="text-xs text-muted-foreground w-20 text-left border-l border-border/50 pl-1" style={{ width: `${pixelsPerSecond * 5}px`}}>
+                  {Array.from({ length: Math.ceil(totalDuration / 5) }).map((_, i) => (
+                    <div key={i} className="text-xs text-muted-foreground text-left border-l border-border/50 pl-1" style={{ width: `${PIXELS_PER_SECOND * 5}px`}}>
                       {i * 5}s
                     </div>
                   ))}
@@ -695,8 +697,8 @@ export default function MusicDonPage() {
                            key={clip.id}
                            className={cn("absolute h-full bg-primary/50 border border-primary rounded-md p-2 overflow-hidden flex items-center group cursor-pointer", selectedClipId === clip.id && "ring-2 ring-accent")}
                            style={{
-                              left: `${clip.start * pixelsPerSecond}px`,
-                              width: `${(clip.end - clip.start) * pixelsPerSecond}px`
+                              left: `${clip.start * PIXELS_PER_SECOND}px`,
+                              width: `${(clip.end - clip.start) * PIXELS_PER_SECOND}px`
                            }}
                            onClick={(e) => {e.stopPropagation(); setSelectedClipId(clip.id)}}
                         >
@@ -764,4 +766,3 @@ export default function MusicDonPage() {
     </div>
   );
 }
-
