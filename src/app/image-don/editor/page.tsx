@@ -303,6 +303,41 @@ export default function ImageEditorPage() {
         description: "Draw a rectangle around the subject you want to select.",
       });
     }
+
+    const runAiImageAction = async (prompt: string, loadingMessage: string) => {
+      if (!imageUrl) {
+        toast({ variant: 'destructive', title: 'No Image', description: 'Please load an image first.' });
+        return;
+      }
+      setLoading(true);
+      setLoadingMessage(loadingMessage);
+      try {
+        const result = await imageGeneration({
+          prompt,
+          photoDataUri: imageUrl
+        });
+
+        if (result.media) {
+          _setImageUrl(result.media);
+          const currentState = { imageUrl: result.media, textElements, layers };
+          pushToHistory(currentState);
+          toast({
+            title: 'Action Complete!',
+            description: 'The AI has processed your request.',
+          });
+        }
+      } catch (error) {
+        console.error("Error during AI image action:", error);
+        toast({
+          variant: 'destructive',
+          title: 'AI Action Failed',
+          description: 'Could not process the image action.',
+        });
+      } finally {
+        setLoading(false);
+        setLoadingMessage(null);
+      }
+    }
     
     const runAiSmartSelection = async (prompt: string) => {
       if (!imageUrl) {
@@ -738,14 +773,14 @@ export default function ImageEditorPage() {
                     <MenubarSub>
                         <MenubarSubTrigger>Adjustments</MenubarSubTrigger>
                         <MenubarSubContent>
-                             <MenubarItem>Brightness/Contrast</MenubarItem>
-                             <MenubarItem>Levels</MenubarItem>
-                             <MenubarItem>Curves</MenubarItem>
-                             <MenubarItem>Hue/Saturation</MenubarItem>
+                             <MenubarItem onClick={() => runAiImageAction('Adjust the brightness and contrast of the image.', 'Applying Brightness/Contrast...')}>Brightness/Contrast</MenubarItem>
+                             <MenubarItem onClick={() => runAiImageAction('Adjust the levels of the image for better tonal range.', 'Adjusting Levels...')}>Levels</MenubarItem>
+                             <MenubarItem onClick={() => runAiImageAction('Apply a gentle S-curve to the image to improve contrast.', 'Applying Curves...')}>Curves</MenubarItem>
+                             <MenubarItem onClick={() => runAiImageAction('Adjust the hue and saturation of the image to make the colors more vibrant.', 'Adjusting Hue/Saturation...')}>Hue/Saturation</MenubarItem>
                         </MenubarSubContent>
                     </MenubarSub>
-                    <MenubarItem>Image Size</MenubarItem>
-                    <MenubarItem>Canvas Size</MenubarItem>
+                    <MenubarItem onClick={() => runAiImageAction('Double the size of this image.', 'Resizing Image...')}>Image Size</MenubarItem>
+                    <MenubarItem onClick={() => runAiImageAction('Increase the canvas size by 10% on all sides, keeping the original image centered.', 'Resizing Canvas...')}>Canvas Size</MenubarItem>
                 </MenubarContent>
               </MenubarMenu>
                <MenubarMenu>
