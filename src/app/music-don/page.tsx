@@ -21,7 +21,7 @@ import {
   Upload,
   Download,
   SlidersHorizontal,
-  Waveform,
+  Waves,
 } from 'lucide-react';
 import {useToast} from '@/hooks/use-toast';
 import { musicGeneration } from '@/ai/flows/music-generation';
@@ -649,7 +649,7 @@ export default function MusicDonPage() {
 
         <Card className="bg-card/80">
            <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-lg"><Waveform/> Audio Visualizer</CardTitle>
+              <CardTitle className="flex items-center gap-2 text-lg"><Waves/> Audio Visualizer</CardTitle>
            </CardHeader>
           <CardContent className="p-4 flex justify-center items-center h-48">
             <canvas ref={visualizerCanvasRef} width="600" height="150" />
