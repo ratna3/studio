@@ -3,8 +3,6 @@
 "use client";
 
 import { useState } from 'react';
-import { Header } from '@/components/layout/Header';
-import { Footer } from '@/components/layout/Footer';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -38,7 +36,6 @@ export default function ShareIdeasPage() {
 
   return (
     <div className="flex flex-col min-h-screen">
-      <Header />
       <main className="flex-grow flex items-center justify-center px-4 py-24">
         <motion.div
           initial={{ opacity: 0, scale: 0.95 }}
@@ -91,7 +88,6 @@ export default function ShareIdeasPage() {
           </Card>
         </motion.div>
       </main>
-      <Footer />
     </div>
   );
 }

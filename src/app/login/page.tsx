@@ -8,8 +8,6 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
-import { Header } from '@/components/layout/Header';
-import { Footer } from '@/components/layout/Footer';
 import { motion } from 'framer-motion';
 import { FcGoogle } from 'react-icons/fc';
 import { useToast } from '@/hooks/use-toast';
@@ -22,25 +20,29 @@ export default function LoginPage() {
   const [mode, setMode] = useState<AuthMode>('login');
   const [isSigningIn, setIsSigningIn] = useState(false);
   const { toast } = useToast();
-  const { user, signIn } = useAuth();
+  const { user, userProfile, signIn } = useAuth();
   const router = useRouter();
 
   useEffect(() => {
-    if (user) {
-      router.push('/');
+    if (user && userProfile) {
+      if (userProfile.profileComplete) {
+        router.push('/');
+      } else {
+        router.push('/login/complete-profile');
+      }
     }
-  }, [user, router]);
+  }, [user, userProfile, router]);
 
   const handleGoogleSignIn = async () => {
     setIsSigningIn(true);
     try {
-      const user = await signIn();
-      if (user) {
+      const signedInUser = await signIn();
+      if (signedInUser) {
         toast({
           title: 'Success!',
           description: 'You have been signed in successfully.',
         });
-        router.push('/');
+        // The useEffect hook will handle redirection.
       } else {
         throw new Error('Sign in failed');
       }
@@ -66,7 +68,6 @@ export default function LoginPage() {
 
   return (
     <div className="flex flex-col min-h-screen">
-      <Header />
       <main className="flex-grow flex items-center justify-center px-4 py-24">
         <motion.div
           initial={{ opacity: 0, y: 20 }}
@@ -113,7 +114,6 @@ export default function LoginPage() {
           </Card>
         </motion.div>
       </main>
-      <Footer />
     </div>
   );
 }

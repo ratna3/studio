@@ -1,6 +1,4 @@
 // src/app/about/page.tsx
-import { Header } from '@/components/layout/Header';
-import { Footer } from '@/components/layout/Footer';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -22,7 +20,6 @@ const technologies = [
 export default function AboutPage() {
   return (
     <div className="flex flex-col min-h-screen">
-      <Header />
       <main className="flex-grow flex items-center justify-center px-4 py-24">
         <Card className="w-full max-w-2xl bg-card/50 card-border-glow">
           <CardHeader className="text-center">
@@ -73,7 +70,6 @@ export default function AboutPage() {
           </CardContent>
         </Card>
       </main>
-      <Footer />
     </div>
   );
 }

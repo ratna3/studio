@@ -1,13 +1,10 @@
 // src/app/license/page.tsx
-import { Header } from '@/components/layout/Header';
-import { Footer } from '@/components/layout/Footer';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { ShieldCheck } from 'lucide-react';
 
 export default function LicensePage() {
   return (
     <div className="flex flex-col min-h-screen">
-      <Header />
       <main className="flex-grow flex items-center justify-center px-4 py-24">
         <Card className="w-full max-w-3xl bg-card/50 card-border-glow">
           <CardHeader className="text-center">
@@ -57,7 +54,6 @@ export default function LicensePage() {
           </CardContent>
         </Card>
       </main>
-      <Footer />
     </div>
   );
 }

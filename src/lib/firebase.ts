@@ -1,6 +1,8 @@
 // src/lib/firebase.ts
 import { initializeApp, getApps, getApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut } from 'firebase/auth';
+import { getFirestore, doc, setDoc, getDoc, serverTimestamp, Timestamp } from 'firebase/firestore';
+
 
 const firebaseConfig = {
   projectId: "donai-q6ylp",
@@ -14,17 +16,61 @@ const firebaseConfig = {
 // Initialize Firebase
 const app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
 const auth = getAuth(app);
+const db = getFirestore(app);
 const googleProvider = new GoogleAuthProvider();
 
 const signInWithGoogle = async () => {
   try {
     const result = await signInWithPopup(auth, googleProvider);
-    return result.user;
+    const user = result.user;
+
+    // Check if user profile exists
+    const userDocRef = doc(db, 'users', user.uid);
+    const userDocSnap = await getDoc(userDocRef);
+
+    if (!userDocSnap.exists()) {
+      // New user, create a document but mark profile as incomplete
+      await setDoc(userDocRef, {
+        uid: user.uid,
+        email: user.email,
+        displayName: user.displayName,
+        photoURL: user.photoURL,
+        createdAt: serverTimestamp(),
+        profileComplete: false,
+      });
+    }
+
+    return user;
   } catch (error) {
     console.error("Error during Google sign-in:", error);
     return null;
   }
 };
+
+const completeUserProfile = async (uid: string, data: { fullName: string; dateOfBirth: Date }) => {
+  const userDocRef = doc(db, 'users', uid);
+  try {
+    await setDoc(userDocRef, {
+      fullName: data.fullName,
+      dateOfBirth: Timestamp.fromDate(data.dateOfBirth),
+      profileComplete: true,
+    }, { merge: true });
+    return true;
+  } catch (error) {
+    console.error("Error completing user profile:", error);
+    return false;
+  }
+}
+
+const getUserProfile = async (uid: string) => {
+  const userDocRef = doc(db, 'users', uid);
+  const userDocSnap = await getDoc(userDocRef);
+  if (userDocSnap.exists()) {
+    return userDocSnap.data();
+  }
+  return null;
+};
+
 
 const signOutUser = async () => {
   try {
@@ -34,4 +80,4 @@ const signOutUser = async () => {
   }
 };
 
-export { app, auth, signInWithGoogle, signOutUser };
+export { app, auth, db, signInWithGoogle, signOutUser, completeUserProfile, getUserProfile };
