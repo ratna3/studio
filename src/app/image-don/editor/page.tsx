@@ -1,4 +1,5 @@
 
+
 // src/app/image-don/editor/page.tsx
 'use client'
 
@@ -453,43 +454,46 @@ export default function ImageEditorPage() {
         setLoading(true);
         setLoadingMessage("AI is processing your selection...");
 
-        const selectionPrompt = selection ? `The user selected a rectangular area from (${Math.round(selection.x)}, ${Math.round(selection.y)}) to (${Math.round(selection.x + selection.width)}, ${Math.round(selection.y + selection.height)}). ` : '';
+        // Since we are moving away from AI-based cut, this will now be a manual copy to a new layer
+        const img = document.createElement('img');
+        img.src = imageUrl;
+        img.onload = () => {
+            const tempCanvas = document.createElement('canvas');
+            const ctx = tempCanvas.getContext('2d');
+            if (!ctx || !selection) return;
 
-        try {
-            const result = await smartSelection({
-                prompt: `${selectionPrompt}${prompt}`,
-                photoDataUri: imageUrl
+            const scaleX = img.naturalWidth / canvasDimensions.width;
+            const scaleY = img.naturalHeight / canvasDimensions.height;
+
+            const cutX = selection.x * scaleX;
+            const cutY = selection.y * scaleY;
+            const cutWidth = selection.width * scaleX;
+            const cutHeight = selection.height * scaleY;
+            
+            tempCanvas.width = cutWidth;
+            tempCanvas.height = cutHeight;
+
+            ctx.drawImage(img, cutX, cutY, cutWidth, cutHeight, 0, 0, cutWidth, cutHeight);
+
+            const newLayer: Layer = {
+                id: Date.now(),
+                name: `Layer ${layers.length + 1}`,
+                visible: true,
+                locked: false,
+                opacity: 100,
+                blendMode: 'Normal',
+                type: 'image',
+                canvasDataUrl: tempCanvas.toDataURL('image/png'),
+                x: selection.x,
+                y: selection.y,
+            };
+            _setLayers(prev => [...prev, newLayer]);
+            setActiveLayer(newLayer.id);
+            recordHistory();
+            toast({
+                title: 'Selection Complete!',
+                description: 'The selected area has been added as a new layer.',
             });
-
-            if (result.media) {
-                const img = document.createElement('img');
-                img.src = result.media;
-                img.onload = () => {
-                    const newLayer: Layer = {
-                        id: Date.now(),
-                        name: `Layer ${layers.length + 1}`,
-                        visible: true,
-                        locked: false,
-                        opacity: 100,
-                        blendMode: 'Normal',
-                        type: 'image',
-                        canvasDataUrl: result.media, // Store as data URL
-                        x: selection?.x ?? 0,
-                        y: selection?.y ?? 0
-                    };
-                    _setLayers(prev => [...prev, newLayer]);
-                    setActiveLayer(newLayer.id);
-                    recordHistory();
-                    toast({
-                        title: 'Selection Complete!',
-                        description: 'The selected subject has been added as a new layer.',
-                    });
-                };
-            }
-        } catch (error) {
-            console.error("Error during AI smart selection:", error);
-            toast({ variant: 'destructive', title: 'AI Action Failed', description: 'Could not process the smart selection.' });
-        } finally {
             setLoading(false);
             setLoadingMessage(null);
             setSelectionRect(null);
@@ -1398,5 +1402,3 @@ export default function ImageEditorPage() {
     </div>
   );
 }
-
-    
