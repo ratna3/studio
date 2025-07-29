@@ -1,4 +1,5 @@
 
+
 // src/app/image-don/editor/page.tsx
 'use client'
 
@@ -46,7 +47,6 @@ import {
   Copy,
   SlidersHorizontal,
   Hand,
-  Wand2,
   PaintBucket,
   Blend,
   Brush,
@@ -85,7 +85,6 @@ import { resizeImage } from '@/ai/flows/resize-image';
 const selectionTools = [
   { icon: Move, name: 'Move', shortcut: 'V' },
   { icon: BoxSelect, name: 'Marquee', shortcut: 'M' },
-  { icon: Wand2, name: 'Magic Wand', shortcut: 'W' },
   { icon: Crop, name: 'Crop', shortcut: 'C' },
 ];
 
@@ -495,8 +494,6 @@ export default function ImageEditorPage() {
           setIsSelecting(true);
           setStartPoint({ x, y });
           setSelectionRect({ x, y, width: 0, height: 0 });
-      } else if (activeTool === 'Magic Wand') {
-          runAiSmartSelection(`Select the object at position (${Math.round(x)}, ${Math.round(y)}) using a magic wand selection. Make the background transparent.`);
       } else if (activeTool === 'Text') {
           const textLayer = layers.find(l => l.id === activeLayer && l.type === 'text');
           if (!textLayer || !textLayer.visible) {
@@ -1068,5 +1065,6 @@ export default function ImageEditorPage() {
     </div>
   );
 }
+
 
 
