@@ -7,6 +7,8 @@ export const metadata: Metadata = {
   description: 'The Ultimate AI-Powered Creative Suite',
 };
 
+export const dynamicParams = true;
+
 export default function RootLayout({
   children,
 }: Readonly<{
