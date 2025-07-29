@@ -92,9 +92,9 @@ export const Header = () => {
           <Link href="/music-don" className="text-sm hover:text-primary transition-colors duration-300">Music Don</Link>
         </nav>
         {!isEditorPage && (
-          <Link href="/code-don">
+          <Link href="/login">
             <Button variant="outline" className="border-accent text-accent hover:bg-accent hover:text-accent-foreground hover:shadow-lg hover:neon-glow-accent transition-all duration-300">
-              Get Started
+              Login
             </Button>
           </Link>
         )}
