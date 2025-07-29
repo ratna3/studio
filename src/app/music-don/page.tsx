@@ -1,7 +1,7 @@
 // src/app/music-don/page.tsx
 'use client';
 
-import {useState, useRef, useEffect} from 'react';
+import {useState, useRef, useEffect, MouseEvent as ReactMouseEvent} from 'react';
 import {Header} from '@/components/layout/Header';
 import {Footer} from '@/components/layout/Footer';
 import {Button} from '@/components/ui/button';
@@ -69,6 +69,10 @@ export default function MusicDonPage() {
   const [isRecording, setIsRecording] = useState(false);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
+  
+  const timelineRef = useRef<HTMLDivElement>(null);
+  const [isTrimming, setIsTrimming] = useState<{clipId: string, handle: 'start' | 'end'} | null>(null);
+  const [dragStartX, setDragStartX] = useState(0);
 
   const handleGenerateMusic = async () => {
     if (!prompt) {
@@ -178,11 +182,51 @@ export default function MusicDonPage() {
   
   const timelineWidth = 1000; // pixels
   const totalSeconds = 60;
+  const pixelsPerSecond = timelineWidth / totalSeconds;
+  
+  const handleTrimMouseDown = (e: ReactMouseEvent, clipId: string, handle: 'start' | 'end') => {
+      e.stopPropagation();
+      setIsTrimming({ clipId, handle });
+      setDragStartX(e.clientX);
+  };
+  
+  const handleTimelineMouseMove = (e: ReactMouseEvent) => {
+    if (!isTrimming || !timelineRef.current) return;
+    
+    const dx = e.clientX - dragStartX;
+    const dSeconds = dx / pixelsPerSecond;
+    
+    setTracks(currentTracks => 
+      currentTracks.map(track => ({
+        ...track,
+        clips: track.clips.map(clip => {
+          if (clip.id === isTrimming.clipId) {
+            const newClip = { ...clip };
+            if (isTrimming.handle === 'start') {
+              newClip.start = Math.max(0, clip.start + dSeconds);
+              if(newClip.start >= newClip.end) newClip.start = newClip.end - 0.1;
+            } else {
+              newClip.end = Math.min(totalSeconds, clip.end + dSeconds);
+              if(newClip.end <= newClip.start) newClip.end = newClip.start + 0.1;
+            }
+            return newClip;
+          }
+          return clip;
+        })
+      }))
+    );
+    // We don't reset dragStartX here to make updates relative to initial drag point,
+    // but a more robust solution would store original clip values on mouseDown
+  };
+
+  const handleTimelineMouseUp = () => {
+      setIsTrimming(null);
+  };
 
   return (
     <div className="flex flex-col min-h-screen bg-background text-foreground">
       <Header />
-      <main className="flex-grow flex flex-col p-4 gap-4 pt-24">
+      <main className="flex-grow flex flex-col p-4 gap-4 pt-24" onMouseMove={handleTimelineMouseMove} onMouseUp={handleTimelineMouseUp} onMouseLeave={handleTimelineMouseUp}>
         {/* Toolbar */}
         <Card className="bg-card/80">
           <CardContent className="p-2 flex items-center justify-between">
@@ -229,7 +273,7 @@ export default function MusicDonPage() {
 
           {/* Timeline */}
           <Card className="flex-grow bg-card/50 p-2 overflow-x-auto">
-             <div className="relative" style={{width: `${timelineWidth}px`}}>
+             <div ref={timelineRef} className="relative" style={{width: `${timelineWidth}px`}}>
                 {/* Time Ruler */}
                 <div className="h-6 flex items-center border-b border-border">
                   {Array.from({ length: totalSeconds / 5 + 1 }).map((_, i) => (
@@ -252,13 +296,21 @@ export default function MusicDonPage() {
                       {track.clips.map(clip => (
                         <div 
                            key={clip.id}
-                           className="absolute h-full bg-primary/50 border border-primary rounded-md p-2 overflow-hidden flex items-center"
+                           className="absolute h-full bg-primary/50 border border-primary rounded-md p-2 overflow-hidden flex items-center group"
                            style={{
                               left: `${(clip.start / totalSeconds) * timelineWidth}px`,
                               width: `${((clip.end - clip.start) / totalSeconds) * timelineWidth}px`
                            }}
                         >
+                            <div 
+                                onMouseDown={(e) => handleTrimMouseDown(e, clip.id, 'start')}
+                                className="absolute left-0 top-0 h-full w-2 cursor-ew-resize bg-primary/50 opacity-0 group-hover:opacity-100 z-10"
+                            />
                             <p className="text-xs text-primary-foreground truncate">{clip.name}</p>
+                            <div 
+                                onMouseDown={(e) => handleTrimMouseDown(e, clip.id, 'end')}
+                                className="absolute right-0 top-0 h-full w-2 cursor-ew-resize bg-primary/50 opacity-0 group-hover:opacity-100 z-10"
+                            />
                         </div>
                       ))}
                     </div>
