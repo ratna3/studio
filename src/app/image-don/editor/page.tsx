@@ -207,6 +207,7 @@ export default function ImageEditorPage() {
     const colorInputRef = useRef<HTMLInputElement>(null);
     const [_canvasDimensions, _setCanvasDimensions] = useState({ width: 800, height: 600 });
     const [imageDimensions, setImageDimensions] = useState({ width: 0, height: 0 });
+    const [zoom, setZoom] = useState(1);
 
 
     // State for Undo/Redo
@@ -434,8 +435,8 @@ export default function ImageEditorPage() {
     const handleMouseDown = (e: ReactMouseEvent<HTMLDivElement>) => {
       if (!canvasRef.current) return;
       const rect = canvasRef.current.getBoundingClientRect();
-      const x = e.clientX - rect.left;
-      const y = e.clientY - rect.top;
+      const x = (e.clientX - rect.left) / zoom;
+      const y = (e.clientY - rect.top) / zoom;
 
       if (['Marquee', 'Crop'].includes(activeTool)) {
           setIsSelecting(true);
@@ -475,8 +476,8 @@ export default function ImageEditorPage() {
     const handleMouseMove = (e: ReactMouseEvent<HTMLDivElement>) => {
         if (!canvasRef.current) return;
         const rect = canvasRef.current.getBoundingClientRect();
-        const currentX = e.clientX - rect.left;
-        const currentY = e.clientY - rect.top;
+        const currentX = (e.clientX - rect.left) / zoom;
+        const currentY = (e.clientY - rect.top) / zoom;
         setCurrentMousePos({ x: currentX, y: currentY });
 
         if (isSelecting && startPoint) {
@@ -632,6 +633,15 @@ export default function ImageEditorPage() {
         setLoadingMessage(null);
     }
 };
+
+  const handleZoom = (direction: 'in' | 'out') => {
+    if (direction === 'in') {
+      setZoom(prev => Math.min(prev * 1.2, 5)); // max zoom 500%
+    } else {
+      setZoom(prev => Math.max(prev / 1.2, 0.1)); // min zoom 10%
+    }
+  };
+
 
   const renderRightPanel = () => {
     switch(activePanel) {
@@ -917,8 +927,8 @@ export default function ImageEditorPage() {
                   <MenubarCheckboxItem>Rulers</MenubarCheckboxItem>
                   <MenubarCheckboxItem>Grid</MenubarCheckboxItem>
                   <MenubarSeparator/>
-                  <MenubarItem>Zoom In</MenubarItem>
-                  <MenubarItem>Zoom Out</MenubarItem>
+                  <MenubarItem onClick={() => handleZoom('in')}>Zoom In</MenubarItem>
+                  <MenubarItem onClick={() => handleZoom('out')}>Zoom Out</MenubarItem>
                 </MenubarContent>
               </MenubarMenu>
                 <MenubarMenu>
@@ -941,7 +951,7 @@ export default function ImageEditorPage() {
              <Separator className="my-2"/>
              {textAndShapeTools.map((tool) => ( <Button key={tool.name} variant={activeTool === tool.name ? 'secondary' : 'ghost'} size="icon" onClick={() => setActiveTool(tool.name)} title={`${tool.name} (${tool.shortcut})`}> <tool.icon className="w-5 h-5" /> </Button> ))}
             <Separator className="my-2"/>
-             {navigationTools.map((tool) => ( <Button key={tool.name} variant={activeTool === tool.name ? 'secondary' : 'ghost'} size="icon" onClick={() => setActiveTool(tool.name)} title={`${tool.name} (${tool.shortcut})`}> <tool.icon className="w-5 h-5" /> </Button> ))}
+             {navigationTools.map((tool) => ( <Button key={tool.name} variant={activeTool === tool.name ? 'secondary' : 'ghost'} size="icon" onClick={() => { setActiveTool(tool.name); if(tool.name === 'Zoom In') handleZoom('in'); if(tool.name === 'Zoom Out') handleZoom('out');}} title={`${tool.name} (${tool.shortcut})`}> <tool.icon className="w-5 h-5" /> </Button> ))}
              <Separator className="my-2"/>
              <Button variant="ghost" size="icon" onClick={handleUndo} disabled={historyIndex <= 0} title="Undo (Ctrl+Z)"> <Undo2 className="w-5 h-5"/> </Button>
              <Button variant="ghost" size="icon" onClick={handleRedo} disabled={historyIndex >= history.length - 1} title="Redo (Ctrl+Y)"> <Redo2 className="w-5 h-5"/> </Button>
@@ -950,7 +960,7 @@ export default function ImageEditorPage() {
           </div>
 
           <main className="flex-grow flex items-center justify-center bg-background/80 overflow-auto p-4">
-             <div ref={canvasRef} className={cn("relative bg-muted/20 shadow-lg bg-white", activeTool === 'Text' ? 'cursor-text' : 'cursor-crosshair')} onMouseDown={handleMouseDown} onMouseMove={handleMouseMove} onMouseUp={handleMouseUpWithHistory} onMouseLeave={handleMouseUp} style={{ width: `${canvasDimensions.width}px`, height: `${canvasDimensions.height}px` }}>
+             <div ref={canvasRef} className={cn("relative bg-muted/20 shadow-lg bg-white origin-center", activeTool === 'Text' ? 'cursor-text' : 'cursor-crosshair')} onMouseDown={handleMouseDown} onMouseMove={handleMouseMove} onMouseUp={handleMouseUpWithHistory} onMouseLeave={handleMouseUp} style={{ width: `${canvasDimensions.width}px`, height: `${canvasDimensions.height}px`, transform: `scale(${zoom})` }}>
                 {imageUrl && (
                   <Image
                     src={imageUrl}
