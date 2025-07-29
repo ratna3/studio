@@ -1,5 +1,3 @@
-
-
 // src/app/image-don/editor/page.tsx
 'use client'
 
@@ -48,7 +46,7 @@ import {
   SlidersHorizontal,
   Hand,
   Lasso,
-  Wand,
+  Wand2, // Changed from Wand
   PaintBucket,
   Blend,
   Brush,
@@ -73,6 +71,7 @@ import { Label } from '@/components/ui/label';
 import { motion } from 'framer-motion';
 import { imageGeneration } from '@/ai/flows/image-generation';
 import { findFont } from '@/ai/flows/font-finder';
+import { smartSelection } from '@/ai/flows/smart-selection';
 import { useToast } from '@/hooks/use-toast';
 import { SnakeLoader } from '@/components/common/SnakeLoader';
 
@@ -82,7 +81,7 @@ const selectionTools = [
   { icon: Lasso, name: 'Lasso', shortcut: 'L' },
   { icon: GitBranch, name: 'Polygonal Lasso', shortcut: 'L' },
   { icon: Squirrel, name: 'Magnetic Lasso', shortcut: 'L' },
-  { icon: Wand, name: 'Magic Wand', shortcut: 'W' },
+  { icon: Wand2, name: 'Magic Wand', shortcut: 'W' },
   { icon: Crop, name: 'Crop', shortcut: 'C' },
 ];
 
@@ -300,17 +299,17 @@ export default function ImageEditorPage() {
         description: "Draw a rectangle around the subject you want to select.",
       });
     }
-
-    const runAiSubjectSelection = async () => {
+    
+    const runAiSmartSelection = async (prompt: string) => {
       if (!imageUrl) {
-        toast({ variant: 'destructive', title: 'No Image', description: 'Please load an image before selecting a subject.' });
+        toast({ variant: 'destructive', title: 'No Image', description: 'Please load an image first.' });
         return;
       }
       setLoading(true);
-      setLoadingMessage("AI is analyzing the subject...");
+      setLoadingMessage("AI is processing your selection...");
       try {
-        const result = await imageGeneration({
-          prompt: "Remove the background from this image, making it transparent. Preserve the original subject as accurately as possible.",
+        const result = await smartSelection({
+          prompt,
           photoDataUri: imageUrl
         });
 
@@ -318,33 +317,35 @@ export default function ImageEditorPage() {
           _setImageUrl(result.media);
           recordHistory();
           toast({
-            title: 'Subject Selected!',
-            description: 'The AI has isolated the subject from the background.',
+            title: 'Action Complete!',
+            description: 'The AI has processed your request.',
           });
         }
       } catch (error) {
-        console.error("Error during AI subject selection:", error);
+        console.error("Error during AI smart selection:", error);
         toast({
           variant: 'destructive',
-          title: 'AI Selection Failed',
-          description: 'Could not process the subject selection.',
+          title: 'AI Action Failed',
+          description: 'Could not process the smart selection.',
         });
       } finally {
         setLoading(false);
         setLoadingMessage(null);
       }
-    }
-    
+    };
+
     const handleMouseDown = (e: ReactMouseEvent<HTMLDivElement>) => {
       if (!canvasRef.current) return;
       const rect = canvasRef.current.getBoundingClientRect();
       const x = e.clientX - rect.left;
       const y = e.clientY - rect.top;
 
-      if (activeTool === 'Marquee') {
+      if (['Marquee', 'Crop', 'Lasso', 'Magnetic Lasso'].includes(activeTool)) {
           setIsSelecting(true);
           setStartPoint({ x, y });
           setSelectionRect({ x, y, width: 0, height: 0 });
+      } else if (activeTool === 'Magic Wand') {
+          runAiSmartSelection(`Select the object at position (${Math.round(x)}, ${Math.round(y)}) using a magic wand selection. Make the background transparent.`);
       } else if (activeTool === 'Polygonal Lasso') {
           const newPoint = { x, y };
           if (polygonPoints.length > 0) {
@@ -352,9 +353,8 @@ export default function ImageEditorPage() {
               const distance = Math.sqrt(Math.pow(firstPoint.x - x, 2) + Math.pow(firstPoint.y - y, 2));
               if (distance < 10) { // Close polygon
                   setPolygonPoints(prev => [...prev, firstPoint]);
-                  // Here you would typically convert the polygon to a selection
-                  toast({ title: "Selection Created", description: "Polygonal selection completed."});
-                  setTimeout(() => setPolygonPoints([]), 500); // Clear for next use
+                  runAiSmartSelection(`Select the area defined by the polygon: ${JSON.stringify([...polygonPoints, firstPoint])}. Make the background transparent.`);
+                  setTimeout(() => setPolygonPoints([]), 500); 
                   return;
               }
           }
@@ -393,7 +393,7 @@ export default function ImageEditorPage() {
         setCurrentMousePos({ x: currentX, y: currentY });
 
 
-        if (isSelecting && activeTool === 'Marquee' && startPoint) {
+        if (isSelecting && startPoint) {
             const x = Math.min(startPoint.x, currentX);
             const y = Math.min(startPoint.y, currentY);
             const width = Math.abs(currentX - startPoint.x);
@@ -404,11 +404,18 @@ export default function ImageEditorPage() {
     };
 
     const handleMouseUp = () => {
-        if (isSelecting) {
+        if (isSelecting && selectionRect) {
           setIsSelecting(false);
           setStartPoint(null);
-          if (activeTool === 'Marquee' && selectionRect && (selectionRect.width > 5 || selectionRect.height > 5)) {
-              runAiSubjectSelection();
+
+          if (selectionRect.width > 5 || selectionRect.height > 5) {
+            const selectionPrompt = `The user selected a rectangular area from (${Math.round(selectionRect.x)}, ${Math.round(selectionRect.y)}) to (${Math.round(selectionRect.x + selectionRect.width)}, ${Math.round(selectionRect.y + selectionRect.height)}).`;
+            
+            if (activeTool === 'Crop') {
+              runAiSmartSelection(`${selectionPrompt} Crop the image to this selection. Discard everything outside of this area.`);
+            } else if (activeTool === 'Marquee' || activeTool === 'Lasso' || activeTool === 'Magnetic Lasso') {
+               runAiSmartSelection(`${selectionPrompt} Select the main subject within this area and make the background transparent.`);
+            }
           } 
           setTimeout(() => setSelectionRect(null), 200);
         }
@@ -476,6 +483,11 @@ export default function ImageEditorPage() {
   };
 
   const renderCanvasOverlays = () => {
+      let strokeStyle = 'hsl(var(--primary))';
+      if (activeTool === 'Crop') {
+          strokeStyle = 'hsl(var(--accent))';
+      }
+
       return (
         <svg className="absolute top-0 left-0 w-full h-full pointer-events-none z-10">
           {/* Polygonal Lasso Tool */}
@@ -485,7 +497,7 @@ export default function ImageEditorPage() {
               <polyline
                 points={polygonPoints.map(p => `${p.x},${p.y}`).join(' ')}
                 fill="none"
-                stroke="hsl(var(--primary))"
+                stroke={strokeStyle}
                 strokeWidth="1"
                 strokeDasharray="4 2"
               />
@@ -496,19 +508,19 @@ export default function ImageEditorPage() {
                   y1={polygonPoints[polygonPoints.length - 1].y}
                   x2={currentMousePos.x}
                   y2={currentMousePos.y}
-                  stroke="hsl(var(--primary))"
+                  stroke={strokeStyle}
                   strokeWidth="1"
                   strokeDasharray="4 2"
                 />
               )}
                {/* Draw vertices */}
                {polygonPoints.map((p, i) => (
-                    <circle key={i} cx={p.x} cy={p.y} r="3" fill="hsl(var(--primary))" />
+                    <circle key={i} cx={p.x} cy={p.y} r="3" fill={strokeStyle} />
                 ))}
             </>
           )}
 
-          {/* Marquee Selection Tool */}
+          {/* Marquee, Lasso, Crop Selection Tools */}
           {selectionRect && (
             <rect
               x={selectionRect.x}
@@ -516,7 +528,7 @@ export default function ImageEditorPage() {
               width={selectionRect.width}
               height={selectionRect.height}
               fill="none"
-              stroke="hsl(var(--primary))"
+              stroke={strokeStyle}
               strokeWidth="1"
               strokeDasharray="4 2"
             />

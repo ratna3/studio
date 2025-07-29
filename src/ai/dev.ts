@@ -9,3 +9,4 @@ import '@/ai/flows/image-generation.ts';
 import '@/ai/flows/text-to-speech.ts';
 import '@/ai/flows/video-generation.ts';
 import '@/ai/flows/font-finder.ts';
+import '@/ai/flows/smart-selection.ts';
