@@ -1,3 +1,4 @@
+
 // src/app/music-don/page.tsx
 'use client';
 
@@ -28,7 +29,7 @@ import { SnakeLoader } from '@/components/common/SnakeLoader';
 interface Track {
   id: number;
   name: string;
-  clips: { id: number; start: number; end: number; url: string; prompt: string }[];
+  clips: { id: string; start: number; end: number; url: string; prompt: string }[];
   volume: number;
   isMuted: boolean;
   isSolo: boolean;
@@ -77,7 +78,7 @@ export default function MusicDonPage() {
           const firstTrack = newTracks[0];
           if (firstTrack) {
             const newClip = {
-              id: Date.now(),
+              id: `${Date.now()}-${Math.random()}`,
               url: result.media,
               prompt: prompt,
               start: 0,
