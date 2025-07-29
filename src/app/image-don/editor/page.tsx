@@ -46,7 +46,7 @@ import {
   SlidersHorizontal,
   Hand,
   Lasso,
-  Wand2, // Changed from Wand
+  Wand2,
   PaintBucket,
   Blend,
   Brush,
@@ -78,7 +78,6 @@ import { SnakeLoader } from '@/components/common/SnakeLoader';
 const selectionTools = [
   { icon: Move, name: 'Move', shortcut: 'V' },
   { icon: BoxSelect, name: 'Marquee', shortcut: 'M' },
-  { icon: Lasso, name: 'Lasso', shortcut: 'L' },
   { icon: GitBranch, name: 'Polygonal Lasso', shortcut: 'L' },
   { icon: Squirrel, name: 'Magnetic Lasso', shortcut: 'L' },
   { icon: Wand2, name: 'Magic Wand', shortcut: 'W' },
@@ -226,6 +225,7 @@ export default function ImageEditorPage() {
     }, [history, historyIndex, restoreState]);
     
     useEffect(() => {
+      _setImageUrl(null); // Start with a blank canvas
       recordHistory();
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
@@ -253,10 +253,12 @@ export default function ImageEditorPage() {
 
 
     const toggleLayerVisibility = (id: number) => {
-        _setLayers(layers.map(layer => 
-            layer.id === id ? { ...layer, visible: !layer.visible } : layer
-        ));
-        recordHistory();
+      const newLayers = layers.map(layer => 
+          layer.id === id ? { ...layer, visible: !layer.visible } : layer
+      );
+      _setLayers(newLayers);
+      const currentState = { imageUrl, textElements, layers: newLayers };
+      pushToHistory(currentState);
     };
 
     const handleOpacityChange = (id: number, newOpacity: number[]) => {
@@ -275,8 +277,10 @@ export default function ImageEditorPage() {
       if (file) {
         const reader = new FileReader();
         reader.onload = (e) => {
-          _setImageUrl(e.target?.result as string);
-          recordHistory();
+          const newImageUrl = e.target?.result as string;
+          _setImageUrl(newImageUrl);
+          const currentState = { imageUrl: newImageUrl, textElements, layers };
+          pushToHistory(currentState);
         };
         reader.readAsDataURL(file);
       }
@@ -293,7 +297,7 @@ export default function ImageEditorPage() {
     };
 
     const handleSelectSubject = () => {
-      setActiveTool('Lasso');
+      setActiveTool('Marquee');
       toast({
         title: "Select Subject Active",
         description: "Draw a rectangle around the subject you want to select.",
@@ -315,7 +319,8 @@ export default function ImageEditorPage() {
 
         if (result.media) {
           _setImageUrl(result.media);
-          recordHistory();
+          const currentState = { imageUrl: result.media, textElements, layers };
+          pushToHistory(currentState);
           toast({
             title: 'Action Complete!',
             description: 'The AI has processed your request.',
@@ -340,7 +345,7 @@ export default function ImageEditorPage() {
       const x = e.clientX - rect.left;
       const y = e.clientY - rect.top;
 
-      if (['Marquee', 'Crop', 'Lasso', 'Magnetic Lasso'].includes(activeTool)) {
+      if (['Marquee', 'Crop', 'Magnetic Lasso'].includes(activeTool)) {
           setIsSelecting(true);
           setStartPoint({ x, y });
           setSelectionRect({ x, y, width: 0, height: 0 });
@@ -380,8 +385,10 @@ export default function ImageEditorPage() {
               isEditing: true,
               layerId: activeLayer
           };
-          _setTextElements(prev => [...prev, newTextElement]);
-          // No history record here, recorded on blur
+          const newTextElements = [..._textElements, newTextElement];
+          _setTextElements(newTextElements);
+          const currentState = { imageUrl, textElements: newTextElements, layers };
+          pushToHistory(currentState);
       }
     };
 
@@ -413,8 +420,10 @@ export default function ImageEditorPage() {
             
             if (activeTool === 'Crop') {
               runAiSmartSelection(`${selectionPrompt} Crop the image to this selection. Discard everything outside of this area.`);
-            } else if (activeTool === 'Marquee' || activeTool === 'Lasso' || activeTool === 'Magnetic Lasso') {
+            } else if (activeTool === 'Marquee') {
                runAiSmartSelection(`${selectionPrompt} Select the main subject within this area and make the background transparent.`);
+            } else if (activeTool === 'Magnetic Lasso') {
+               runAiSmartSelection(`${selectionPrompt} Select the subject by finding its magnetic boundary within the rectangular area and make the background transparent.`);
             }
           } 
           setTimeout(() => setSelectionRect(null), 200);
@@ -427,7 +436,8 @@ export default function ImageEditorPage() {
         // e.g., if moving a text element was implemented.
         const movedText = false; // Replace with actual logic
         if (movedText) {
-            recordHistory();
+            const currentState = { imageUrl, textElements, layers };
+            pushToHistory(currentState);
         }
     };
 
@@ -468,17 +478,23 @@ export default function ImageEditorPage() {
 
   const handleTextBlur = (id: number) => {
     let textChanged = false;
-    _setTextElements(prev => prev.map(el => {
-      if (el.id === id) {
-        textChanged = true;
-        // If content is empty, remove the element. Otherwise, just stop editing.
-        return el.content.trim() === '' ? null : { ...el, isEditing: false };
-      }
-      return el;
-    }).filter((el): el is TextElement => el !== null));
+    let finalElements: (TextElement | null)[] = [];
+    _setTextElements(prev => {
+        finalElements = prev.map(el => {
+          if (el.id === id) {
+            textChanged = true;
+            // If content is empty, remove the element. Otherwise, just stop editing.
+            return el.content.trim() === '' ? null : { ...el, isEditing: false };
+          }
+          return el;
+        });
+        return finalElements.filter((el): el is TextElement => el !== null);
+    });
     
     if (textChanged) {
-        recordHistory();
+        const newTextElements = finalElements.filter((el): el is TextElement => el !== null);
+        const currentState = { imageUrl, textElements: newTextElements, layers };
+        pushToHistory(currentState);
     }
   };
 
@@ -624,7 +640,7 @@ export default function ImageEditorPage() {
                     step={1} 
                     className="w-24"
                     onValueChange={(value) => handleOpacityChange(activeLayer, value)}
-                    onValueCommit={recordHistory}
+                    onValueCommit={() => recordHistory()}
                   />
                </div>
            </div>
@@ -907,7 +923,9 @@ export default function ImageEditorPage() {
                               whiteSpace: 'pre-wrap',
                               zIndex: 10,
                           }}
-                          onDoubleClick={() => _setTextElements(prev => prev.map(textEl => textEl.id === el.id ? { ...textEl, isEditing: true } : textEl))}
+                          onDoubleClick={() => {
+                             _setTextElements(prev => prev.map(textEl => textEl.id === el.id ? { ...textEl, isEditing: true } : textEl))
+                          }}
                       >
                           {el.content}
                       </div>
