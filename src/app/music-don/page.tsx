@@ -664,24 +664,22 @@ export default function MusicDonPage() {
   }
 
   const updatePlayhead = useCallback(() => {
-    if (!isPlaying) {
-      if(animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current);
-      return;
-    };
-
-    if (audioContextRef.current) {
+    if (isPlaying && audioContextRef.current) {
         const elapsedTime = audioContextRef.current.currentTime - playbackStartTimeRef.current;
         const newCurrentTime = pauseTimeRef.current + elapsedTime;
         
         if(newCurrentTime > totalDuration) {
             setIsPlaying(false);
-            pauseTimeRef.current = 0;
             setCurrentTime(0);
+            pauseTimeRef.current = 0;
+            if (animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current);
         } else {
             setCurrentTime(newCurrentTime);
+            animationFrameRef.current = requestAnimationFrame(updatePlayhead);
         }
+    } else {
+       if (animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current);
     }
-    animationFrameRef.current = requestAnimationFrame(updatePlayhead);
   }, [isPlaying, totalDuration]);
 
   useEffect(() => {
@@ -723,7 +721,7 @@ export default function MusicDonPage() {
       });
     });
 
-    requestAnimationFrame(updatePlayhead);
+    animationFrameRef.current = requestAnimationFrame(updatePlayhead);
   };
   
   const handlePause = () => {
