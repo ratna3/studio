@@ -1,3 +1,4 @@
+
 // src/app/music-don/page.tsx
 'use client';
 
@@ -140,7 +141,7 @@ export default function MusicDonPage() {
     
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     
-    const barWidth = (canvas.width / bufferLength) * 2;
+    const barWidth = (canvas.width / bufferLength) * 2.5;
     let barHeight;
     let x = 0;
 
@@ -763,3 +764,4 @@ export default function MusicDonPage() {
     </div>
   );
 }
+
