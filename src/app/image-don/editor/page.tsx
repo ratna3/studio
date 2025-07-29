@@ -366,6 +366,20 @@ export default function ImageEditorPage() {
         recordHistory();
     };
 
+    const handleDeleteLayer = (id: number) => {
+        const layerToDelete = layers.find(l => l.id === id);
+        if (layerToDelete && layerToDelete.locked) {
+            toast({ variant: 'destructive', title: 'Layer Locked', description: 'Cannot delete a locked layer.' });
+            return;
+        }
+        _setLayers(layers.filter(layer => layer.id !== id));
+        if (activeLayer === id) {
+            setActiveLayer(1); // Set background as active
+        }
+        recordHistory();
+    };
+
+
     const handleOpacityChange = (id: number, newOpacity: number[]) => {
       _setLayers(layers.map(layer => 
           layer.id === id ? { ...layer, opacity: newOpacity[0] } : layer
@@ -1361,7 +1375,7 @@ export default function ImageEditorPage() {
                   <Button variant="ghost" size="icon" title="New Layer" onClick={() => handleAddLayer('drawing')}><PlusSquare/></Button>
                   <Button variant="ghost" size="icon" title="Duplicate Layer"><Copy/></Button>
                   <Button variant="ghost" size="icon" title="Adjustments"><SlidersHorizontal/></Button>
-                  <Button variant="ghost" size="icon" title="Delete Layer" className="hover:text-destructive"><Trash2/></Button>
+                  <Button variant="ghost" size="icon" title="Delete Layer" className="hover:text-destructive" onClick={() => handleDeleteLayer(activeLayer)}><Trash2/></Button>
               </div>
           </Card>
         );
@@ -1429,7 +1443,7 @@ export default function ImageEditorPage() {
                   <MenubarItem onClick={() => handleAddLayer('text')}>New Text Layer</MenubarItem>
                   <MenubarItem>Duplicate Layer</MenubarItem>
                   <MenubarSeparator />
-                  <MenubarItem>Delete Layer</MenubarItem>
+                  <MenubarItem onClick={() => handleDeleteLayer(activeLayer)}>Delete Layer</MenubarItem>
                   <MenubarSeparator />
                   <MenubarItem>Create Clipping Mask</MenubarItem>
                 </MenubarContent>
@@ -1502,7 +1516,7 @@ export default function ImageEditorPage() {
              <Separator className="my-2"/>
              {textAndShapeTools.map((tool) => ( <Button key={tool.name} variant={activeTool === tool.name ? 'secondary' : 'ghost'} size="icon" onClick={() => setActiveTool(tool.name)} title={`${tool.name} (${tool.shortcut})`}> <tool.icon className="w-5 h-5" /> </Button> ))}
              <Separator className="my-2"/>
-             {creativeTools.map((tool) => ( <Button key={tool.name} variant={activeTool === tool.name ? 'secondary' : 'ghost'} size="icon" onClick={() => setActiveTool(tool.name)} title={`${tool.name} (${tool.shortcut})`}> <tool.icon className="w-5 h-5" /> </Button> ))}
+             {creativeTools.map((tool) => ( <Button key={tool.name} variant={activeTool === tool.name ? 'secondary' : 'ghost'} size="icon" onClick={() => setActiveTool(tool.name)} title={`${tool.name} (${tool.shortcut})`}> <tool.icon className="w-5 h-5" /> </Button>))}
             <Separator className="my-2"/>
              {navigationTools.map((tool) => ( <Button key={tool.name} variant={activeTool === tool.name ? 'secondary' : 'ghost'} size="icon" onClick={() => { setActiveTool(tool.name); if(tool.name === 'Zoom In') handleZoom('in'); if(tool.name === 'Zoom Out') handleZoom('out');}} title={`${tool.name} (${tool.shortcut})`}> <tool.icon className="w-5 h-5" /> </Button> ))}
              <Separator className="my-2"/>
