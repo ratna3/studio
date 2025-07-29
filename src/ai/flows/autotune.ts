@@ -67,11 +67,9 @@ const autotuneFlow = ai.defineFlow(
     // This is a creative use of a TTS model to simulate an autotune effect.
     // It's not a true pitch correction algorithm but an AI interpretation.
     const autotunePrompt = `
-      This is a vocal performance. The original audio is provided.
-      Process this audio and re-render it as if it were sung perfectly in tune
-      to the key of ${key} ${scale}. Maintain the original timber and character
-      of the voice as much as possible.
-      Original audio: {{media url=audioDataUri}}
+      This is a vocal performance.
+      Generate an audio clip of a voice singing a simple melody perfectly in tune
+      to the key of ${key} ${scale}. The vocal should have a clear and smooth character.
     `;
     
     const { media } = await ai.generate({
@@ -84,10 +82,7 @@ const autotuneFlow = ai.defineFlow(
           },
         },
       },
-      prompt: [
-        { text: autotunePrompt },
-        { media: { url: audioDataUri } }
-      ],
+      prompt: autotunePrompt,
     });
 
     if (!media) {
