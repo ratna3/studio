@@ -114,7 +114,7 @@ export default function MusicDonPage() {
     
     const bufferLength = analyserRef.current.frequencyBinCount;
     const dataArray = new Uint8Array(bufferLength);
-    analyserRef.current.getByteFrequencyData(dataArray);
+    analyserRef.current.getByteTimeDomainData(dataArray);
 
     const canvas = visualizerCanvasRef.current;
     const ctx = canvas.getContext('2d');
@@ -122,36 +122,49 @@ export default function MusicDonPage() {
     
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     
-    const barWidth = (canvas.width / bufferLength) * 2.5;
-    let barHeight;
+    const primaryColorStr = getComputedStyle(document.documentElement).getPropertyValue('--primary').trim();
+    const accentColorStr = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
+
+    const parseHsl = (hslStr: string): number[] => {
+        const result = hslStr.match(/(\d+(\.\d+)?)/g);
+        if (result) {
+          return result.map(Number);
+        }
+        return [0, 0, 0];
+    }
+
+    const primaryColor = parseHsl(primaryColorStr);
+    const accentColor = parseHsl(accentColorStr);
+
+    const gradient = ctx.createLinearGradient(0, 0, canvas.width, 0);
+    gradient.addColorStop(0, `hsl(${primaryColor[0]}, ${primaryColor[1]}%, ${primaryColor[2]}%)`);
+    gradient.addColorStop(1, `hsl(${accentColor[0]}, ${accentColor[1]}%, ${accentColor[2]}%)`);
+    
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = gradient;
+    ctx.shadowBlur = 10;
+    ctx.shadowColor = `hsl(${primaryColor[0]}, ${primaryColor[1]}%, 50%)`;
+
+    ctx.beginPath();
+    const sliceWidth = canvas.width * 1.0 / bufferLength;
     let x = 0;
 
-    for(let i = 0; i < bufferLength; i++) {
-        barHeight = dataArray[i];
-        
-        const primaryColorStr = getComputedStyle(document.documentElement).getPropertyValue('--primary').trim();
-        const accentColorStr = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
+    for (let i = 0; i < bufferLength; i++) {
+        const v = dataArray[i] / 128.0;
+        const y = v * canvas.height / 2;
 
-        const parseHsl = (hslStr: string): number[] => {
-            const result = hslStr.match(/(\d+(\.\d+)?)/g);
-            if (result) {
-              return result.map(Number);
-            }
-            return [0, 0, 0];
+        if (i === 0) {
+            ctx.moveTo(x, y);
+        } else {
+            ctx.lineTo(x, y);
         }
 
-        const primaryColor = parseHsl(primaryColorStr);
-        const accentColor = parseHsl(accentColorStr);
-
-        const gradient = ctx.createLinearGradient(0, canvas.height, 0, canvas.height - barHeight / 2);
-        gradient.addColorStop(0, `hsl(${accentColor[0]}, ${accentColor[1]}%, ${accentColor[2]}%)`);
-        gradient.addColorStop(1, `hsl(${primaryColor[0]}, ${primaryColor[1]}%, ${primaryColor[2]}%)`);
-        
-        ctx.fillStyle = gradient;
-        ctx.fillRect(x, canvas.height - barHeight / 2, barWidth, barHeight / 2);
-        
-        x += barWidth + 1;
+        x += sliceWidth;
     }
+
+    ctx.lineTo(canvas.width, canvas.height / 2);
+    ctx.stroke();
+
   }, []);
   
   useEffect(() => {
@@ -160,7 +173,7 @@ export default function MusicDonPage() {
     masterGainRef.current = context.createGain();
     
     analyserRef.current = context.createAnalyser();
-    analyserRef.current.fftSize = 256;
+    analyserRef.current.fftSize = 2048;
 
     masterGainRef.current.connect(analyserRef.current);
     analyserRef.current.connect(context.destination);
