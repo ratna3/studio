@@ -444,11 +444,41 @@ export default function ImageEditorPage() {
     };
     
     const handleApplyCrop = () => {
-        if (selectionRect) {
-            const cropPrompt = `The user selected a rectangular area from (${Math.round(selectionRect.x)}, ${Math.round(selectionRect.y)}) to (${Math.round(selectionRect.x + selectionRect.width)}, ${Math.round(selectionRect.y + selectionRect.height)}). Crop the image to this area.`;
-            runAiSmartSelection(cropPrompt);
+        if (!selectionRect || !imageUrl) return;
+
+        const img = document.createElement('img');
+        img.src = imageUrl;
+        img.onload = () => {
+            const tempCanvas = document.createElement('canvas');
+            const ctx = tempCanvas.getContext('2d');
+            if (!ctx) return;
+
+            const scaleX = img.naturalWidth / canvasDimensions.width;
+            const scaleY = img.naturalHeight / canvasDimensions.height;
+
+            const cropX = selectionRect.x * scaleX;
+            const cropY = selectionRect.y * scaleY;
+            const cropWidth = selectionRect.width * scaleX;
+            const cropHeight = selectionRect.height * scaleY;
+
+            tempCanvas.width = cropWidth;
+            tempCanvas.height = cropHeight;
+
+            ctx.drawImage(img, cropX, cropY, cropWidth, cropHeight, 0, 0, cropWidth, cropHeight);
+            
+            const croppedImageUrl = tempCanvas.toDataURL('image/png');
+
+            _setImageUrl(croppedImageUrl);
+            const newCanvasDimensions = { width: cropWidth, height: cropHeight };
+            _setCanvasDimensions(newCanvasDimensions);
+            setImageDimensions(newCanvasDimensions);
+
+            const currentState = { imageUrl: croppedImageUrl, textElements, layers, adjustments, canvasDimensions: newCanvasDimensions };
+            pushToHistory(currentState);
+
             setSelectionRect(null);
-        }
+            toast({ title: 'Image Cropped', description: 'The image has been successfully cropped.' });
+        };
     };
 
     const handleCancelCrop = () => {
