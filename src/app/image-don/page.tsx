@@ -4,8 +4,6 @@
 
 import {useState} from 'react';
 import Link from 'next/link';
-import {Header} from '@/components/layout/Header';
-import {Footer} from '@/components/layout/Footer';
 import {Button} from '@/components/ui/button';
 import {Card, CardContent, CardHeader, CardTitle} from '@/components/ui/card';
 import {Upload, Wand2, Eraser, MoveRight} from 'lucide-react';
@@ -105,8 +103,7 @@ function ImageDonContent() {
   }
 
   return (
-    <div className="flex flex-col min-h-screen animated-gradient-bg">
-      <Header />
+    <div className="flex flex-col flex-grow animated-gradient-bg">
       <main className="flex-grow container mx-auto px-4 py-24">
         <div className="text-center mb-12">
           <h1 className="font-headline text-5xl md:text-7xl font-bold text-primary neon-glow-primary">
@@ -201,7 +198,6 @@ function ImageDonContent() {
           </CardContent>
         </Card>
       </main>
-      <Footer />
     </div>
   );
 }

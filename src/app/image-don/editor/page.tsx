@@ -3,7 +3,6 @@
 'use client'
 
 import { useState, useEffect, useRef, MouseEvent as ReactMouseEvent, useCallback } from 'react';
-import { Header } from '@/components/layout/Header';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -1419,7 +1418,6 @@ function ImageEditorContent() {
   return (
     <div className="flex flex-col h-screen bg-background text-foreground">
       <input type="file" ref={fileInputRef} onChange={handleFileChange} className="hidden" accept="image/*" />
-      <Header />
       <div className="flex-grow flex flex-col pt-16">
         <div className="absolute top-20 left-0 right-0 z-40 bg-card/80 border-b border-border px-4">
            <Menubar className="border-none bg-transparent p-0">

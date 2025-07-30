@@ -3,8 +3,6 @@
 'use client';
 
 import {useState, useRef, useEffect, MouseEvent as ReactMouseEvent, useCallback} from 'react';
-import {Header} from '@/components/layout/Header';
-import {Footer}from '@/components/layout/Footer';
 import {Button} from '@/components/ui/button';
 import {Card, CardContent, CardHeader, CardTitle} from '@/components/ui/card';
 import {
@@ -811,226 +809,222 @@ function MusicDonContent() {
 
 
   return (
-    <div className="flex flex-col min-h-screen bg-background text-foreground">
-      <Header />
-      <main className="flex-grow flex flex-col p-4 gap-4 pt-24" onMouseMove={handleTimelineMouseMove} onMouseUp={handleTimelineMouseUp} onMouseLeave={handleTimelineMouseUp}>
-        <Card className="bg-card/80">
-          <CardContent className="p-2 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Button variant="ghost" size="icon" title="Undo" onClick={handleUndo} disabled={historyIndex <= 0}><Undo2/></Button>
-              <Button variant="ghost" size="icon" title="Redo" onClick={handleRedo} disabled={historyIndex >= history.length - 1}><Redo2/></Button>
-              <input type="file" ref={fileInputRef} onChange={handleFileChange} className="hidden" accept="audio/*" />
-              <Button variant="ghost" size="icon" title="Upload Audio" onClick={handleUploadClick}><Upload/></Button>
-              <Button variant="ghost" size="icon" title="Export Project" onClick={handleExport} disabled={loading}><Download/></Button>
-              <Button variant={activeTool === 'cut' ? 'secondary' : 'ghost'} size="icon" title="Cut Tool" onClick={() => setActiveTool('cut')}><Scissors/></Button>
-              <Button variant="ghost" size="icon" title="Record Audio" onClick={handleToggleRecording} className={cn(isRecording && "text-destructive")}>
-                {isRecording ? <StopCircle /> : <Mic/>}
-              </Button>
-            </div>
-            <div className="flex items-center gap-2">
-              <Button variant="ghost" size="icon" onClick={handleRewind}><Rewind /></Button>
-              <Button variant="ghost" size="icon" className="w-12 h-12 bg-primary/20 text-primary hover:bg-primary/30" onClick={isPlaying ? handlePause : handlePlay}>
-                {isPlaying ? <Pause className="w-8 h-8" /> : <Play className="w-8 h-8" />}
-              </Button>
-              <Button variant="ghost" size="icon" onClick={handleFastForward}><FastForward /></Button>
-            </div>
-            <div className="w-40 text-center"></div>
-          </CardContent>
-        </Card>
-
-        <div className="flex-grow flex gap-4">
-          <div className="w-72 flex flex-col gap-2">
-            {tracks.map((track) => (
-                <Card 
-                  key={track.id}
-                  className={cn(
-                    "p-3 space-y-3 bg-card/80 cursor-pointer relative group border-2 border-transparent",
-                    activeTrackId === track.id && "border-primary/80 bg-primary/10"
-                  )}
-                  onClick={() => setActiveTrackId(track.id)}
-                >
-                    <div className="flex items-center justify-between gap-2">
-                         {isRenamingTrackId === track.id ? (
-                            <input
-                                type="text"
-                                defaultValue={track.name}
-                                onBlur={(e) => handleRenameTrack(track.id, e.target.value)}
-                                onKeyDown={(e) => { if(e.key === 'Enter') handleRenameTrack(track.id, e.currentTarget.value) }}
-                                autoFocus
-                                className="bg-input border-b border-primary outline-none font-bold truncate w-full"
-                            />
-                        ) : (
-                            <p className="font-bold truncate text-sm" onDoubleClick={() => setIsRenamingTrackId(track.id)} title="Double-click to rename">{track.name}</p>
-                        )}
-                        <Button variant="ghost" size="icon" className="h-6 w-6 opacity-0 group-hover:opacity-100 flex-shrink-0" onClick={() => handleDeleteTrack(track.id)}>
-                            <Trash2 className="h-4 w-4 text-muted-foreground hover:text-destructive"/>
-                        </Button>
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                       <Button 
-                          size="icon" 
-                          variant="outline" 
-                          className={cn("w-8 h-8", track.isMuted && "bg-destructive text-destructive-foreground")}
-                          onClick={(e) => { e.stopPropagation(); setTracks(tracks.map(t => t.id === track.id ? {...t, isMuted: !t.isMuted} : t))}}
-                          title="Mute"
-                        >
-                          <VolumeX/>
-                        </Button>
-                         <Button 
-                           size="icon"
-                           variant="outline"
-                           className={cn("w-8 h-8", track.isSolo && "bg-accent text-accent-foreground")}
-                           onClick={(e) => { e.stopPropagation(); setTracks(tracks.map(t => t.id === track.id ? {...t, isSolo: !t.isSolo} : t))}}
-                           title="Solo"
-                         >
-                           <Headphones/>
-                         </Button>
-                        <Volume2 className="text-muted-foreground flex-shrink-0" />
-                        <Slider 
-                          value={[track.volume]} 
-                          onValueChange={(v) => setTracks(tracks.map(t => t.id === track.id ? {...t, volume: v[0]} : t))} 
-                          max={100} 
-                          step={1} 
-                          className="w-full" 
-                        />
-                    </div>
-                </Card>
-            ))}
-             <Button variant="outline" className="w-full mt-2" onClick={() => {
-                 setTracks(prev => [...prev, {id: Date.now(), name: `Track ${prev.length + 1}`, clips: [], volume: 80, isMuted: false, isSolo: false}]);
-                 recordHistory();
-              }}><Plus className="mr-2"/> Add Track</Button>
+    <div className="flex-grow flex flex-col p-4 gap-4 pt-24" onMouseMove={handleTimelineMouseMove} onMouseUp={handleTimelineMouseUp} onMouseLeave={handleTimelineMouseUp}>
+      <Card className="bg-card/80">
+        <CardContent className="p-2 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Button variant="ghost" size="icon" title="Undo" onClick={handleUndo} disabled={historyIndex <= 0}><Undo2/></Button>
+            <Button variant="ghost" size="icon" title="Redo" onClick={handleRedo} disabled={historyIndex >= history.length - 1}><Redo2/></Button>
+            <input type="file" ref={fileInputRef} onChange={handleFileChange} className="hidden" accept="audio/*" />
+            <Button variant="ghost" size="icon" title="Upload Audio" onClick={handleUploadClick}><Upload/></Button>
+            <Button variant="ghost" size="icon" title="Export Project" onClick={handleExport} disabled={loading}><Download/></Button>
+            <Button variant={activeTool === 'cut' ? 'secondary' : 'ghost'} size="icon" title="Cut Tool" onClick={() => setActiveTool('cut')}><Scissors/></Button>
+            <Button variant="ghost" size="icon" title="Record Audio" onClick={handleToggleRecording} className={cn(isRecording && "text-destructive")}>
+              {isRecording ? <StopCircle /> : <Mic/>}
+            </Button>
           </div>
+          <div className="flex items-center gap-2">
+            <Button variant="ghost" size="icon" onClick={handleRewind}><Rewind /></Button>
+            <Button variant="ghost" size="icon" className="w-12 h-12 bg-primary/20 text-primary hover:bg-primary/30" onClick={isPlaying ? handlePause : handlePlay}>
+              {isPlaying ? <Pause className="w-8 h-8" /> : <Play className="w-8 h-8" />}
+            </Button>
+            <Button variant="ghost" size="icon" onClick={handleFastForward}><FastForward /></Button>
+          </div>
+          <div className="w-40 text-center"></div>
+        </CardContent>
+      </Card>
 
-          <Card className="flex-grow bg-card/50 p-2 overflow-x-auto">
-             <div ref={timelineRef} className="relative h-full" style={{width: `${totalDuration * PIXELS_PER_SECOND}px`}}>
-                <div className="h-6 flex items-center border-b border-border">
-                  {Array.from({ length: Math.ceil(totalDuration / 5) }).map((_, i) => (
-                    <div key={i} className="text-xs text-muted-foreground text-left border-l border-border/50 pl-1" style={{ width: `${PIXELS_PER_SECOND * 5}px`}}>
-                      {i * 5}s
-                    </div>
-                  ))}
-                </div>
-                
-                <div className="space-y-2 mt-2 h-[calc(100%-3rem)]">
-                   {tracks.map(track => (
-                    <div 
-                      key={track.id}
-                      className={cn(
-                        "h-16 bg-background/50 rounded-md relative",
-                        activeTrackId === track.id && "bg-muted/50"
+      <div className="flex-grow flex gap-4">
+        <div className="w-72 flex flex-col gap-2">
+          {tracks.map((track) => (
+              <Card 
+                key={track.id}
+                className={cn(
+                  "p-3 space-y-3 bg-card/80 cursor-pointer relative group border-2 border-transparent",
+                  activeTrackId === track.id && "border-primary/80 bg-primary/10"
+                )}
+                onClick={() => setActiveTrackId(track.id)}
+              >
+                  <div className="flex items-center justify-between gap-2">
+                       {isRenamingTrackId === track.id ? (
+                          <input
+                              type="text"
+                              defaultValue={track.name}
+                              onBlur={(e) => handleRenameTrack(track.id, e.target.value)}
+                              onKeyDown={(e) => { if(e.key === 'Enter') handleRenameTrack(track.id, e.currentTarget.value) }}
+                              autoFocus
+                              className="bg-input border-b border-primary outline-none font-bold truncate w-full"
+                          />
+                      ) : (
+                          <p className="font-bold truncate text-sm" onDoubleClick={() => setIsRenamingTrackId(track.id)} title="Double-click to rename">{track.name}</p>
                       )}
-                      onClick={() => setActiveTrackId(track.id)}
-                    >
-                      {track.clips.map(clip => (
-                        <div 
-                           key={clip.id}
-                           className={cn("absolute h-full bg-primary/50 border border-primary rounded-md p-2 overflow-hidden flex items-center group", 
-                            selectedClipId === clip.id && "ring-2 ring-accent z-10",
-                            activeTool === 'move' && 'cursor-move',
-                            activeTool === 'cut' && 'cursor-crosshair'
-                           )}
-                           style={{
-                              left: `${clip.start * PIXELS_PER_SECOND}px`,
-                              width: `${(clip.end - clip.start) * PIXELS_PER_SECOND}px`
-                           }}
-                           onMouseDown={(e) => handleClipMouseDown(e, clip.id, track.id)}
-                           onClick={(e) => handleSplitClip(e, clip.id, track.id)}
-                        >
-                            <div 
-                                onMouseDown={(e) => handleTrimMouseDown(e, clip.id, 'start')}
-                                className="absolute left-0 top-0 h-full w-2 cursor-ew-resize bg-primary/50 opacity-0 group-hover:opacity-100 z-10"
-                            />
-                            <p className="text-xs text-primary-foreground truncate pointer-events-none">{clip.name}</p>
-                            <div 
-                                onMouseDown={(e) => handleTrimMouseDown(e, clip.id, 'end')}
-                                className="absolute right-0 top-0 h-full w-2 cursor-ew-resize bg-primary/50 opacity-0 group-hover:opacity-100 z-10"
-                            />
-                        </div>
-                      ))}
-                    </div>
-                  ))}
-                </div>
-            </div>
-          </Card>
+                      <Button variant="ghost" size="icon" className="h-6 w-6 opacity-0 group-hover:opacity-100 flex-shrink-0" onClick={() => handleDeleteTrack(track.id)}>
+                          <Trash2 className="h-4 w-4 text-muted-foreground hover:text-destructive"/>
+                      </Button>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                     <Button 
+                        size="icon" 
+                        variant="outline" 
+                        className={cn("w-8 h-8", track.isMuted && "bg-destructive text-destructive-foreground")}
+                        onClick={(e) => { e.stopPropagation(); setTracks(tracks.map(t => t.id === track.id ? {...t, isMuted: !t.isMuted} : t))}}
+                        title="Mute"
+                      >
+                        <VolumeX/>
+                      </Button>
+                       <Button 
+                         size="icon"
+                         variant="outline"
+                         className={cn("w-8 h-8", track.isSolo && "bg-accent text-accent-foreground")}
+                         onClick={(e) => { e.stopPropagation(); setTracks(tracks.map(t => t.id === track.id ? {...t, isSolo: !t.isSolo} : t))}}
+                         title="Solo"
+                       >
+                         <Headphones/>
+                       </Button>
+                      <Volume2 className="text-muted-foreground flex-shrink-0" />
+                      <Slider 
+                        value={[track.volume]} 
+                        onValueChange={(v) => setTracks(tracks.map(t => t.id === track.id ? {...t, volume: v[0]} : t))} 
+                        max={100} 
+                        step={1} 
+                        className="w-full" 
+                      />
+                  </div>
+              </Card>
+          ))}
+           <Button variant="outline" className="w-full mt-2" onClick={() => {
+               setTracks(prev => [...prev, {id: Date.now(), name: `Track ${prev.length + 1}`, clips: [], volume: 80, isMuted: false, isSolo: false}]);
+               recordHistory();
+            }}><Plus className="mr-2"/> Add Track</Button>
         </div>
 
-        <div className="grid grid-cols-2 gap-4">
-           <Card className="bg-card/80">
-                 <CardHeader>
-                    <CardTitle className="flex items-center gap-2 text-lg"><Music4 /> AI Auto-Tune</CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                    <div className="grid grid-cols-2 gap-4">
-                        <div>
-                            <Label>Key</Label>
-                             <Select value={autotuneKey} onValueChange={setAutotuneKey}>
-                                <SelectTrigger><SelectValue/></SelectTrigger>
-                                <SelectContent>
-                                    {musicalKeys.map(key => <SelectItem key={key} value={key}>{key}</SelectItem>)}
-                                </SelectContent>
-                            </Select>
-                        </div>
-                        <div>
-                            <Label>Scale</Label>
-                            <Select value={autotuneScale} onValueChange={setAutotuneScale}>
-                                <SelectTrigger><SelectValue/></SelectTrigger>
-                                <SelectContent>
-                                    {musicalScales.map(scale => <SelectItem key={scale} value={scale}>{scale}</SelectItem>)}
-                                </SelectContent>
-                            </Select>
-                        </div>
-                    </div>
-                    <Button className="w-full" onClick={handleApplyAutotune} disabled={loading || !selectedClipId}>
-                        {loading ? <LoadingSpinner /> : 'Apply AI Auto-Tune'}
-                    </Button>
-                    <p className="text-xs text-center mt-2 text-muted-foreground">(5 free AI actions per day)</p>
-                </CardContent>
-            </Card>
-            <Card className="bg-card/80">
+        <Card className="flex-grow bg-card/50 p-2 overflow-x-auto">
+           <div ref={timelineRef} className="relative h-full" style={{width: `${totalDuration * PIXELS_PER_SECOND}px`}}>
+              <div className="h-6 flex items-center border-b border-border">
+                {Array.from({ length: Math.ceil(totalDuration / 5) }).map((_, i) => (
+                  <div key={i} className="text-xs text-muted-foreground text-left border-l border-border/50 pl-1" style={{ width: `${PIXELS_PER_SECOND * 5}px`}}>
+                    {i * 5}s
+                  </div>
+                ))}
+              </div>
+              
+              <div className="space-y-2 mt-2 h-[calc(100%-3rem)]">
+                 {tracks.map(track => (
+                  <div 
+                    key={track.id}
+                    className={cn(
+                      "h-16 bg-background/50 rounded-md relative",
+                      activeTrackId === track.id && "bg-muted/50"
+                    )}
+                    onClick={() => setActiveTrackId(track.id)}
+                  >
+                    {track.clips.map(clip => (
+                      <div 
+                         key={clip.id}
+                         className={cn("absolute h-full bg-primary/50 border border-primary rounded-md p-2 overflow-hidden flex items-center group", 
+                          selectedClipId === clip.id && "ring-2 ring-accent z-10",
+                          activeTool === 'move' && 'cursor-move',
+                          activeTool === 'cut' && 'cursor-crosshair'
+                         )}
+                         style={{
+                            left: `${clip.start * PIXELS_PER_SECOND}px`,
+                            width: `${(clip.end - clip.start) * PIXELS_PER_SECOND}px`
+                         }}
+                         onMouseDown={(e) => handleClipMouseDown(e, clip.id, track.id)}
+                         onClick={(e) => handleSplitClip(e, clip.id, track.id)}
+                      >
+                          <div 
+                              onMouseDown={(e) => handleTrimMouseDown(e, clip.id, 'start')}
+                              className="absolute left-0 top-0 h-full w-2 cursor-ew-resize bg-primary/50 opacity-0 group-hover:opacity-100 z-10"
+                          />
+                          <p className="text-xs text-primary-foreground truncate pointer-events-none">{clip.name}</p>
+                          <div 
+                              onMouseDown={(e) => handleTrimMouseDown(e, clip.id, 'end')}
+                              className="absolute right-0 top-0 h-full w-2 cursor-ew-resize bg-primary/50 opacity-0 group-hover:opacity-100 z-10"
+                          />
+                      </div>
+                    ))}
+                  </div>
+                ))}
+              </div>
+          </div>
+        </Card>
+      </div>
+
+      <div className="grid grid-cols-2 gap-4">
+         <Card className="bg-card/80">
                <CardHeader>
-                  <CardTitle className="flex items-center gap-2 text-lg"><SlidersHorizontal/> Professional DJ Equalizer</CardTitle>
-               </CardHeader>
-              <CardContent className="p-4 flex justify-around items-center h-48">
-                    <div className="flex flex-col items-center gap-2">
-                       <Label>Bass</Label>
-                       <Slider
-                          orientation="vertical"
-                          value={[eq.bass]}
-                          onValueChange={(v) => handleEqChange('bass', v[0])}
-                          min={-10} max={10} step={1}
-                          className="h-32"
-                       />
-                       <span className="text-xs font-mono">{eq.bass.toFixed(1)} dB</span>
-                    </div>
-                     <div className="flex flex-col items-center gap-2">
-                       <Label>Mid</Label>
-                       <Slider
-                          orientation="vertical"
-                          value={[eq.mid]}
-                          onValueChange={(v) => handleEqChange('mid', v[0])}
-                           min={-10} max={10} step={1}
-                          className="h-32"
-                       />
-                       <span className="text-xs font-mono">{eq.mid.toFixed(1)} dB</span>
-                    </div>
-                     <div className="flex flex-col items-center gap-2">
-                       <Label>Treble</Label>
-                       <Slider
-                          orientation="vertical"
-                          value={[eq.treble]}
-                          onValueChange={(v) => handleEqChange('treble', v[0])}
-                           min={-10} max={10} step={1}
-                          className="h-32"
-                       />
-                       <span className="text-xs font-mono">{eq.treble.toFixed(1)} dB</span>
-                    </div>
+                  <CardTitle className="flex items-center gap-2 text-lg"><Music4 /> AI Auto-Tune</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                  <div className="grid grid-cols-2 gap-4">
+                      <div>
+                          <Label>Key</Label>
+                           <Select value={autotuneKey} onValueChange={setAutotuneKey}>
+                              <SelectTrigger><SelectValue/></SelectTrigger>
+                              <SelectContent>
+                                  {musicalKeys.map(key => <SelectItem key={key} value={key}>{key}</SelectItem>)}
+                              </SelectContent>
+                          </Select>
+                      </div>
+                      <div>
+                          <Label>Scale</Label>
+                          <Select value={autotuneScale} onValueChange={setAutotuneScale}>
+                              <SelectTrigger><SelectValue/></SelectTrigger>
+                              <SelectContent>
+                                  {musicalScales.map(scale => <SelectItem key={scale} value={scale}>{scale}</SelectItem>)}
+                              </SelectContent>
+                          </Select>
+                      </div>
+                  </div>
+                  <Button className="w-full" onClick={handleApplyAutotune} disabled={loading || !selectedClipId}>
+                      {loading ? <LoadingSpinner /> : 'Apply AI Auto-Tune'}
+                  </Button>
+                  <p className="text-xs text-center mt-2 text-muted-foreground">(5 free AI actions per day)</p>
               </CardContent>
-            </Card>
-        </div>
-      </main>
-      <Footer />
+          </Card>
+          <Card className="bg-card/80">
+             <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-lg"><SlidersHorizontal/> Professional DJ Equalizer</CardTitle>
+             </CardHeader>
+            <CardContent className="p-4 flex justify-around items-center h-48">
+                  <div className="flex flex-col items-center gap-2">
+                     <Label>Bass</Label>
+                     <Slider
+                        orientation="vertical"
+                        value={[eq.bass]}
+                        onValueChange={(v) => handleEqChange('bass', v[0])}
+                        min={-10} max={10} step={1}
+                        className="h-32"
+                     />
+                     <span className="text-xs font-mono">{eq.bass.toFixed(1)} dB</span>
+                  </div>
+                   <div className="flex flex-col items-center gap-2">
+                     <Label>Mid</Label>
+                     <Slider
+                        orientation="vertical"
+                        value={[eq.mid]}
+                        onValueChange={(v) => handleEqChange('mid', v[0])}
+                         min={-10} max={10} step={1}
+                        className="h-32"
+                     />
+                     <span className="text-xs font-mono">{eq.mid.toFixed(1)} dB</span>
+                  </div>
+                   <div className="flex flex-col items-center gap-2">
+                     <Label>Treble</Label>
+                     <Slider
+                        orientation="vertical"
+                        value={[eq.treble]}
+                        onValueChange={(v) => handleEqChange('treble', v[0])}
+                         min={-10} max={10} step={1}
+                        className="h-32"
+                     />
+                     <span className="text-xs font-mono">{eq.treble.toFixed(1)} dB</span>
+                  </div>
+            </CardContent>
+          </Card>
+      </div>
     </div>
   );
 }
