@@ -6,7 +6,7 @@ import { GlitchText } from '../common/GlitchText';
 
 export const HeroSection = () => {
   return (
-    <section id="hero" className="relative flex flex-col items-center justify-center text-center overflow-hidden">
+    <section id="hero" className="relative flex flex-col items-center justify-center text-center overflow-hidden animated-gradient-bg">
       <div className="absolute inset-0 bg-grid-primary/5"></div>
       <div className="absolute inset-0 bg-gradient-to-b from-transparent to-background"></div>
       
