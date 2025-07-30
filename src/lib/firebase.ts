@@ -22,7 +22,7 @@ const googleProvider = new GoogleAuthProvider();
 
 const DAILY_LIMIT = 5;
 
-export async function checkAndIncrementUsage(userId: string, feature: 'imageDon' | 'aiIde'): Promise<{ success: boolean; message: string }> {
+export async function checkAndIncrementUsage(userId: string, feature: 'imageDon' | 'aiIde' | 'musicDon'): Promise<{ success: boolean; message: string }> {
   if (!userId) {
     throw new Error('User ID is required to track usage.');
   }

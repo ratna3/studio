@@ -38,6 +38,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { autotuneClip } from '@/ai/flows/autotune';
 import { AuthGuard } from '@/components/layout/AuthGuard';
+import { useAuth } from '@/hooks/useAuth';
 
 interface Clip {
   id: string;
@@ -72,6 +73,7 @@ function MusicDonContent() {
   const [prompt, setPrompt] = useState('');
   const [loading, setLoading] = useState(false);
   const {toast} = useToast();
+  const { uid } = useAuth();
   
   const [_tracks, _setTracks] = useState<Track[]>([
     {
@@ -748,6 +750,10 @@ function MusicDonContent() {
       toast({ variant: 'destructive', title: 'No clip selected', description: 'Please select a clip to autotune.' });
       return;
     }
+    if (!uid) {
+      toast({ variant: 'destructive', title: 'Not Authenticated', description: 'Please log in to use AI features.' });
+      return;
+    }
 
     let trackOfClip: Track | undefined;
     let clipToTune: Clip | undefined;
@@ -771,6 +777,7 @@ function MusicDonContent() {
             audioDataUri: clipToTune.url,
             key: autotuneKey,
             scale: autotuneScale,
+            userId: uid,
         });
 
         if (result.media) {
@@ -794,9 +801,9 @@ function MusicDonContent() {
 
             toast({ title: 'Auto-Tune Applied!', description: `Clip has been tuned to ${autotuneKey} ${autotuneScale}.` });
         }
-    } catch (e) {
+    } catch (e: any) {
         console.error("Failed to apply autotune", e);
-        toast({ variant: 'destructive', title: 'Auto-Tune Failed', description: 'Could not process the audio clip.' });
+        toast({ variant: "destructive", title: "Auto-Tune Failed", description: e.message || 'Could not process the audio clip.' });
     } finally {
         setLoading(false);
     }
@@ -978,6 +985,7 @@ function MusicDonContent() {
                     <Button className="w-full" onClick={handleApplyAutotune} disabled={loading || !selectedClipId}>
                         {loading ? <SnakeLoader /> : 'Apply AI Auto-Tune'}
                     </Button>
+                    <p className="text-xs text-center mt-2 text-muted-foreground">(5 free AI actions per day)</p>
                 </CardContent>
             </Card>
             <Card className="bg-card/80">

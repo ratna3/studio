@@ -12,11 +12,13 @@ import {ai} from '@/ai/genkit';
 import {googleAI} from '@genkit-ai/googleai';
 import {z} from 'genkit';
 import wav from 'wav';
+import { checkAndIncrementUsage } from '@/lib/firebase';
 
 const AutotuneInputSchema = z.object({
   audioDataUri: z.string().describe("The source audio as a data URI."),
   key: z.string().describe("The musical key to tune to (e.g., 'C', 'G#')."),
-  scale: z.string().describe("The musical scale (e.g., 'Major', 'Minor').")
+  scale: z.string().describe("The musical scale (e.g., 'Major', 'Minor')."),
+  userId: z.string().optional().describe('The ID of the user making the request.'),
 });
 export type AutotuneInput = z.infer<typeof AutotuneInputSchema>;
 
@@ -63,7 +65,15 @@ const autotuneFlow = ai.defineFlow(
     inputSchema: AutotuneInputSchema,
     outputSchema: AutotuneOutputSchema,
   },
-  async ({ audioDataUri, key, scale }) => {
+  async ({ audioDataUri, key, scale, userId }) => {
+    if (!userId) {
+      throw new Error('User ID is required.');
+    }
+    const usageCheck = await checkAndIncrementUsage(userId, 'musicDon');
+    if (!usageCheck.success) {
+      throw new Error(usageCheck.message);
+    }
+    
     // This is a creative use of a TTS model to simulate an autotune effect.
     // It's not a true pitch correction algorithm but an AI interpretation.
     const autotunePrompt = `
