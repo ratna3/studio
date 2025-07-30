@@ -1,3 +1,4 @@
+
 import type {Metadata} from 'next';
 import './globals.css';
 import { Toaster } from "@/components/ui/toaster"
@@ -36,6 +37,12 @@ export default function RootLayout({
             </div>
         </AuthProvider>
         <Toaster />
+        <script
+            id="fsc-api"
+            src="https://sbl.onfastspring.com/sbl/1.0.5/fastspring-builder.min.js"
+            type="text/javascript"
+            data-storefront="donai.test.onfastspring.com/popup-donai">
+        </script>
       </body>
     </html>
   );
