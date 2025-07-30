@@ -49,6 +49,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       setUser(user);
       if (user) {
         const profile = await fetchUserProfile(user.uid);
+        // Centralized redirection logic
         if (profile && !profile.profileComplete) {
           if (pathname !== '/login/complete-profile') {
             router.push('/login/complete-profile');
@@ -64,7 +65,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
     return () => unsubscribe();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [router]); // Add router to dependency array
 
   const value = {
     user,
@@ -76,17 +77,13 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     uid: user?.uid || null,
   };
 
-  if (loading && !pathname.startsWith('/login') && !['/', '/about', '/license', '/share-ideas'].includes(pathname)) {
-    return (
-      <div className="flex-grow flex items-center justify-center min-h-screen">
-        <LoadingSpinner size={60} />
-      </div>
-    );
-  }
-
   return (
     <AuthContext.Provider value={value}>
-        {children}
+        {loading ? (
+             <div className="flex-grow flex items-center justify-center min-h-screen">
+                <LoadingSpinner size={60} />
+            </div>
+        ) : children}
     </AuthContext.Provider>
   );
 };
