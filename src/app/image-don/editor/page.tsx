@@ -132,11 +132,16 @@ const blendModes = [
 ];
 
 const initialFonts = [
-  "Arial", "Verdana", "Georgia", "Times New Roman", "Courier New",
-  "Lobster", "Pacifico", "Caveat", "Bangers", "Press Start 2P",
-  "Sacramento", "Special Elite", "Abril Fatface", "Kaushan Script", "Black Ops One",
-  "Roboto", "Open Sans", "Lato", "Montserrat", "Oswald", "Raleway",
-  "Poppins", "Noto Sans", "Merriweather", "Playfair Display", "Inter", "Space Grotesk"
+  // Sans-serif
+  "Arial", "Verdana", "Helvetica", "Inter", "Roboto", "Open Sans", "Lato", "Montserrat", "Poppins", "Raleway",
+  // Serif
+  "Times New Roman", "Georgia", "Garamond", "Playfair Display", "Merriweather", "Lora", "Abril Fatface",
+  // Monospace
+  "Courier New", "Lucida Console", "Monaco", "Space Grotesk",
+  // Cursive / Handwriting
+  "Brush Script MT", "Pacifico", "Caveat", "Sacramento", "Kaushan Script", "Dancing Script",
+  // Display / Decorative
+  "Bangers", "Press Start 2P", "Special Elite", "Black Ops One", "Lobster", "Oswald", "Anton", "Bebas Neue", "Ultra"
 ];
 
 interface TextElement {
