@@ -22,6 +22,9 @@ import { LoadingSpinner } from '@/components/common/LoadingSpinner';
 import { AuthGuard } from '@/components/layout/AuthGuard';
 import { useAuth } from '@/hooks/useAuth';
 
+const GUEST_AI_LIMIT = 5;
+const GUEST_USAGE_KEY = 'guestImageDonUsage';
+
 
 function ImageDonContent() {
   const [imageFile, setImageFile] = useState<File | null>(null);
@@ -48,10 +51,16 @@ function ImageDonContent() {
       toast({ variant: 'destructive', title: 'No image selected', description: 'Please upload an image to edit.' });
       return;
     }
+
     if (!uid) {
-      toast({ variant: 'destructive', title: 'Not Authenticated', description: 'Please log in to use AI features.' });
-      return;
+        let guestUsage = parseInt(localStorage.getItem(GUEST_USAGE_KEY) || '0', 10);
+        if (guestUsage >= GUEST_AI_LIMIT) {
+            toast({ variant: 'destructive', title: 'Guest Limit Reached', description: 'Please log in to continue using AI features.' });
+            return;
+        }
+        localStorage.setItem(GUEST_USAGE_KEY, (guestUsage + 1).toString());
     }
+
 
     setLoading(true);
     setLoadingAction(actionName);
@@ -60,7 +69,7 @@ function ImageDonContent() {
       const result = await imageGeneration({
         prompt: prompt,
         photoDataUri: imageUrl,
-        userId: uid,
+        userId: uid ?? undefined,
       });
       if(result.media) {
         setImageUrl(result.media);

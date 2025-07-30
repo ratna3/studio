@@ -80,6 +80,9 @@ import { resizeImage } from '@/ai/flows/resize-image';
 import { AuthGuard } from '@/components/layout/AuthGuard';
 import { useAuth } from '@/hooks/useAuth';
 
+const GUEST_AI_LIMIT = 5;
+const GUEST_USAGE_KEY = 'guestImageDonUsage';
+
 const selectionTools = [
   { icon: Move, name: 'Move', shortcut: 'V' },
   { icon: BoxSelect, name: 'Auto cut', shortcut: 'M' },
@@ -483,10 +486,16 @@ function ImageEditorContent() {
             toast({ variant: 'destructive', title: 'No Image', description: 'Please load an image first.' });
             return;
         }
+        
         if (!uid) {
-            toast({ variant: 'destructive', title: 'Not Authenticated', description: 'Please log in to use AI features.' });
-            return;
+            let guestUsage = parseInt(localStorage.getItem(GUEST_USAGE_KEY) || '0', 10);
+            if (guestUsage >= GUEST_AI_LIMIT) {
+                toast({ variant: 'destructive', title: 'Guest Limit Reached', description: 'Please log in to continue using AI features.' });
+                return;
+            }
+            localStorage.setItem(GUEST_USAGE_KEY, (guestUsage + 1).toString());
         }
+
         setLoading(true);
         setLoadingMessage("AI is processing your selection...");
     
@@ -494,7 +503,7 @@ function ImageEditorContent() {
             const result = await imageGeneration({
                 prompt,
                 photoDataUri: imageUrl,
-                userId: uid,
+                userId: uid ?? undefined,
             });
     
             if (result.media) {
@@ -912,16 +921,22 @@ function ImageEditorContent() {
 
     const handleStickerSearch = async () => {
         if (!stickerSearchQuery) return;
+        
         if (!uid) {
-            toast({ variant: 'destructive', title: 'Not Authenticated', description: 'Please log in to use AI features.' });
-            return;
+            let guestUsage = parseInt(localStorage.getItem(GUEST_USAGE_KEY) || '0', 10);
+            if (guestUsage >= GUEST_AI_LIMIT) {
+                toast({ variant: 'destructive', title: 'Guest Limit Reached', description: 'Please log in to continue using AI features.' });
+                return;
+            }
+            localStorage.setItem(GUEST_USAGE_KEY, (guestUsage + 1).toString());
         }
+
         setIsStickerLoading(true);
         setStickerResults([]);
         try {
             const result = await imageGeneration({ 
                 prompt: `A high-quality, professional, anime style sticker of a ${stickerSearchQuery} with a transparent background`,
-                userId: uid 
+                userId: uid ?? undefined
             });
             if (result.media) {
                 setStickerResults([result.media]); // For now, just show one result
@@ -1070,9 +1085,14 @@ function ImageEditorContent() {
 
   const handleAiGeneration = async (mode: 'generate' | 'modify' | 'variation') => {
     if (!uid) {
-        toast({ variant: 'destructive', title: 'Not Authenticated', description: 'Please log in to use AI features.' });
-        return;
+        let guestUsage = parseInt(localStorage.getItem(GUEST_USAGE_KEY) || '0', 10);
+        if (guestUsage >= GUEST_AI_LIMIT) {
+            toast({ variant: 'destructive', title: 'Guest Limit Reached', description: 'Please log in to continue using AI features.' });
+            return;
+        }
+        localStorage.setItem(GUEST_USAGE_KEY, (guestUsage + 1).toString());
     }
+    
     setLoading(true);
     setLoadingMessage("DON.ai is thinking...");
     
@@ -1097,7 +1117,7 @@ function ImageEditorContent() {
     }
 
     try {
-        const result = await imageGeneration({ prompt: genPrompt, photoDataUri, userId: uid });
+        const result = await imageGeneration({ prompt: genPrompt, photoDataUri, userId: uid ?? undefined });
         if(result.media) {
             if(mode === 'generate') {
                 const img = document.createElement('img');

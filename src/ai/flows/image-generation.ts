@@ -38,13 +38,11 @@ const imageGenerationFlow = ai.defineFlow(
     outputSchema: ImageGenerationOutputSchema,
   },
   async ({prompt, photoDataUri, userId}) => {
-    if (!userId) {
-      throw new Error('User ID is required.');
-    }
-
-    const usageCheck = await checkAndIncrementUsage(userId, 'imageDon');
-    if (!usageCheck.success) {
-      throw new Error(usageCheck.message);
+    if (userId) {
+      const usageCheck = await checkAndIncrementUsage(userId, 'imageDon');
+      if (!usageCheck.success) {
+        throw new Error(usageCheck.message);
+      }
     }
 
     const generationPrompt = photoDataUri
