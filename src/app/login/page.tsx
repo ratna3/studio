@@ -13,7 +13,7 @@ import { motion } from 'framer-motion';
 import { FcGoogle } from 'react-icons/fc';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/hooks/useAuth';
-import { SnakeLoader } from '@/components/common/SnakeLoader';
+import { LoadingSpinner } from '@/components/common/LoadingSpinner';
 
 type AuthMode = 'login' | 'signup';
 
@@ -104,7 +104,7 @@ export default function LoginPage() {
             <Separator className="my-4" />
             <div className="space-y-2">
               <Button variant="outline" className="w-full" onClick={handleGoogleSignIn} disabled={isSigningIn}>
-                {isSigningIn ? <SnakeLoader /> : <FcGoogle className="mr-2 h-5 w-5" />}
+                {isSigningIn ? <LoadingSpinner /> : <FcGoogle className="mr-2 h-5 w-5" />}
                 Sign in with Google
               </Button>
                <Button variant="link" className="w-full text-muted-foreground" onClick={handleSkip}>

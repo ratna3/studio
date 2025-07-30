@@ -5,7 +5,7 @@
 import { type ReactNode, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/hooks/useAuth';
-import { SnakeLoader } from '../common/SnakeLoader';
+import { LoadingSpinner } from '../common/LoadingSpinner';
 
 interface AuthGuardProps {
   children: ReactNode;
@@ -25,7 +25,7 @@ export const AuthGuard = ({ children }: AuthGuardProps) => {
   if (loading) {
     return (
         <div className="flex-grow flex items-center justify-center">
-            <SnakeLoader className="h-12 w-12"/>
+            <LoadingSpinner size={60}/>
         </div>
     );
   }
@@ -34,7 +34,7 @@ export const AuthGuard = ({ children }: AuthGuardProps) => {
     return (
         <div className="flex-grow flex items-center justify-center">
             <p>Redirecting to complete your profile...</p>
-            <SnakeLoader className="h-12 w-12"/>
+            <LoadingSpinner size={60}/>
         </div>
     );
   }

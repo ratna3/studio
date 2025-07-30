@@ -12,7 +12,7 @@ import { codeExplanationAssistant } from '@/ai/flows/code-explainer';
 import { Wand2, Bug, Search } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
-import { SnakeLoader } from '../common/SnakeLoader';
+import { LoadingSpinner } from '../common/LoadingSpinner';
 import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
 import { useAuth } from '@/hooks/useAuth';
@@ -96,7 +96,7 @@ export const AIIDEPage = () => {
   };
   
   const renderOutput = () => {
-    if (loading && activeAction !== 'generate') return <div className="flex items-center justify-center h-full"><SnakeLoader className="h-8 w-8 text-primary" /></div>;
+    if (loading && activeAction !== 'generate') return <div className="flex items-center justify-center h-full"><LoadingSpinner /></div>;
     if (!output) return <p className="text-muted-foreground text-center p-4">AI response will appear here.</p>;
 
     if (output.explanation) {
@@ -172,7 +172,7 @@ export const AIIDEPage = () => {
                                 className="font-code"
                             />
                             <Button onClick={() => handleRunAction('generate')} disabled={loading} className="w-full mt-2">
-                                {loading && activeAction === 'generate' ? <SnakeLoader /> : <Wand2 />}
+                                {loading && activeAction === 'generate' ? <LoadingSpinner /> : <Wand2 />}
                                 Generate Code
                             </Button>
                         </div>
@@ -193,11 +193,11 @@ export const AIIDEPage = () => {
                     <div className="space-y-4">
                        <div className="grid grid-cols-2 gap-2">
                             <Button onClick={() => handleRunAction('explain')} disabled={loading || !code} variant="outline">
-                                 {loading && activeAction === 'explain' ? <SnakeLoader /> : <Search />}
+                                 {loading && activeAction === 'explain' ? <LoadingSpinner /> : <Search />}
                                  Explain Code
                             </Button>
                              <Button onClick={() => handleRunAction('detect')} disabled={loading || !code} variant="outline">
-                                {loading && activeAction === 'detect' ? <SnakeLoader /> : <Bug />}
+                                {loading && activeAction === 'detect' ? <LoadingSpinner /> : <Bug />}
                                 Detect Bugs
                             </Button>
                        </div>

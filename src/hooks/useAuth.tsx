@@ -6,7 +6,7 @@ import { useState, useEffect, createContext, useContext, ReactNode } from 'react
 import { onAuthStateChanged, User } from 'firebase/auth';
 import { useRouter, usePathname } from 'next/navigation';
 import { auth, signInWithGoogle, signOutUser, getUserProfile } from '@/lib/firebase';
-import { SnakeLoader } from '@/components/common/SnakeLoader';
+import { LoadingSpinner } from '@/components/common/LoadingSpinner';
 
 interface UserProfile {
   [key: string]: any;
@@ -79,7 +79,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   if (loading && !pathname.startsWith('/login') && !['/', '/about', '/license', '/share-ideas'].includes(pathname)) {
     return (
       <div className="flex-grow flex items-center justify-center min-h-screen">
-        <SnakeLoader className="h-12 w-12" />
+        <LoadingSpinner size={60} />
       </div>
     );
   }

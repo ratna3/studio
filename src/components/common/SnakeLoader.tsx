@@ -1,30 +1,17 @@
-// src/components/common/SnakeLoader.tsx
+// src/components/common/LoadingSpinner.tsx
+'use client';
+import { PuffLoader } from "react-spinners";
 import { cn } from "@/lib/utils";
 
-interface SnakeLoaderProps {
+interface LoadingSpinnerProps {
   className?: string;
+  size?: number;
 }
 
-export const SnakeLoader = ({ className }: SnakeLoaderProps) => {
+export const LoadingSpinner = ({ className, size = 40 }: LoadingSpinnerProps) => {
   return (
-    <div className={cn("inline-block animate-spin-slow", className)}>
-      <svg
-        xmlns="http://www.w3.org/2000/svg"
-        viewBox="0 0 24 24"
-        width="24"
-        height="24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <path d="M12 4a8 8 0 1 1-7.85 9.31" stroke="hsl(var(--primary))" />
-        <path d="M4.15 13.31L4 18l4.69-0.15" stroke="hsl(var(--primary))" />
-        <path d="M12 4V2" stroke="hsl(var(--primary))" />
-        <path d="M10 2h4" stroke="hsl(var(--primary))" />
-        <circle cx="12" cy="4" r="0.5" fill="hsl(var(--primary))" />
-      </svg>
+    <div className={cn("inline-block", className)}>
+      <PuffLoader size={size} color="hsl(var(--primary))" />
     </div>
   );
 };

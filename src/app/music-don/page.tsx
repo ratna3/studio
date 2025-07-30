@@ -33,7 +33,7 @@ import {
 import {useToast} from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 import { Slider } from '@/components/ui/slider';
-import { SnakeLoader } from '@/components/common/SnakeLoader';
+import { LoadingSpinner } from '@/components/common/LoadingSpinner';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { autotuneClip } from '@/ai/flows/autotune';
@@ -983,7 +983,7 @@ function MusicDonContent() {
                         </div>
                     </div>
                     <Button className="w-full" onClick={handleApplyAutotune} disabled={loading || !selectedClipId}>
-                        {loading ? <SnakeLoader /> : 'Apply AI Auto-Tune'}
+                        {loading ? <LoadingSpinner /> : 'Apply AI Auto-Tune'}
                     </Button>
                     <p className="text-xs text-center mt-2 text-muted-foreground">(5 free AI actions per day)</p>
                 </CardContent>

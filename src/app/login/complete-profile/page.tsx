@@ -1,3 +1,4 @@
+
 // src/app/login/complete-profile/page.tsx
 "use client";
 
@@ -10,7 +11,7 @@ import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/hooks/useAuth';
 import { completeUserProfile } from '@/lib/firebase';
-import { SnakeLoader } from '@/components/common/SnakeLoader';
+import { LoadingSpinner } from '@/components/common/LoadingSpinner';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { CalendarIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -74,7 +75,7 @@ export default function CompleteProfilePage() {
   if (loading || !user || userProfile?.profileComplete) {
       return (
            <div className="flex-grow flex items-center justify-center">
-              <SnakeLoader className="h-12 w-12"/>
+              <LoadingSpinner size={60}/>
           </div>
       )
   }
@@ -128,7 +129,7 @@ export default function CompleteProfilePage() {
               </Popover>
             </div>
             <Button type="submit" className="w-full" disabled={isSubmitting}>
-              {isSubmitting ? <SnakeLoader/> : 'Save and Continue'}
+              {isSubmitting ? <LoadingSpinner/> : 'Save and Continue'}
             </Button>
           </form>
         </CardContent>

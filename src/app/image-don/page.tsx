@@ -18,7 +18,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { SnakeLoader } from '@/components/common/SnakeLoader';
+import { LoadingSpinner } from '@/components/common/LoadingSpinner';
 import { AuthGuard } from '@/components/layout/AuthGuard';
 import { useAuth } from '@/hooks/useAuth';
 
@@ -154,14 +154,14 @@ function ImageDonContent() {
               </div>
               <div className="space-y-4">
                 <Button onClick={handleRemoveBackground} disabled={loading || !imageUrl} className="w-full">
-                  {loading && loadingAction === 'background' ? <SnakeLoader className="mr-2"/> : <Eraser className="mr-2"/>}
+                  {loading && loadingAction === 'background' ? <LoadingSpinner className="mr-2"/> : <Eraser className="mr-2"/>}
                   Remove Background
                 </Button>
                 
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button disabled={loading || !imageUrl} className="w-full" variant="secondary">
-                       {(loading && (loadingAction === 'little' || loadingAction === 'medium' || loadingAction === 'strong')) ? <SnakeLoader className="mr-2"/> : <Wand2 className="mr-2"/>}
+                       {(loading && (loadingAction === 'little' || loadingAction === 'medium' || loadingAction === 'strong')) ? <LoadingSpinner className="mr-2"/> : <Wand2 className="mr-2"/>}
                        AI Enhance
                     </Button>
                   </DropdownMenuTrigger>

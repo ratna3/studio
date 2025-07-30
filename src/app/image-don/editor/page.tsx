@@ -75,7 +75,7 @@ import { motion } from 'framer-motion';
 import { imageGeneration } from '@/ai/flows/image-generation';
 import { findFont } from '@/ai/flows/font-finder';
 import { useToast } from '@/hooks/use-toast';
-import { SnakeLoader } from '@/components/common/SnakeLoader';
+import { LoadingSpinner } from '@/components/common/LoadingSpinner';
 import { resizeImage } from '@/ai/flows/resize-image';
 import { AuthGuard } from '@/components/layout/AuthGuard';
 import { useAuth } from '@/hooks/useAuth';
@@ -1169,7 +1169,7 @@ function ImageEditorContent() {
                   onKeyDown={(e) => e.key === 'Enter' && handleStickerSearch()}
                 />
                 <Button size="icon" onClick={handleStickerSearch} disabled={isStickerLoading}>
-                  {isStickerLoading ? <SnakeLoader /> : <Search />}
+                  {isStickerLoading ? <LoadingSpinner /> : <Search />}
                 </Button>
               </div>
               <ScrollArea className="h-[calc(100vh-450px)]">
@@ -1182,7 +1182,7 @@ function ImageEditorContent() {
                 </div>
                 {isStickerLoading && (
                     <div className="flex justify-center items-center py-8">
-                        <SnakeLoader />
+                        <LoadingSpinner />
                     </div>
                 )}
               </ScrollArea>
@@ -1601,7 +1601,7 @@ function ImageEditorContent() {
                  })}
                  {loading && (
                   <div className="absolute inset-0 flex flex-col items-center justify-center bg-background/70 z-20">
-                    <SnakeLoader className="w-12 h-12" />
+                    <LoadingSpinner size={50} />
                     {loadingMessage && <p className="mt-4 text-sm text-foreground">{loadingMessage}</p>}
                   </div>
                 )}
