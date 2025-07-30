@@ -1,12 +1,15 @@
 
+'use client';
+
 import type {Metadata} from 'next';
 import './globals.css';
 import { Toaster } from "@/components/ui/toaster"
 import { AuthProvider } from '@/hooks/useAuth';
 import { Header } from '@/components/layout/Header';
 import { Footer } from '@/components/layout/Footer';
+import { usePathname } from 'next/navigation';
 
-export const metadata: Metadata = {
+const metadata: Metadata = {
   title: 'DON.AI',
   description: 'The Ultimate AI-Powered Creative Suite',
 };
@@ -18,6 +21,13 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const pathname = usePathname();
+  const isEditorPage = 
+    pathname.startsWith('/code-don') ||
+    pathname.startsWith('/image-don/editor') ||
+    pathname.startsWith('/video-don') ||
+    pathname.startsWith('/music-don');
+
   return (
     <html lang="en" className="dark">
       <head>
@@ -33,7 +43,7 @@ export default function RootLayout({
                 <main className="flex-grow flex flex-col">
                   {children}
                 </main>
-              <Footer />
+              {!isEditorPage && <Footer />}
             </div>
         </AuthProvider>
         <Toaster />
