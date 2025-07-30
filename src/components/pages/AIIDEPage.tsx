@@ -12,7 +12,7 @@ import { codeExplanationAssistant } from '@/ai/flows/code-explainer';
 import { Wand2, Bug, Search } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
-import { LoadingSpinner } from '../common/LoadingSpinner';
+import { LoadingSpinner } from '@/components/common/LoadingSpinner';
 import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
 import { useAuth } from '@/hooks/useAuth';
