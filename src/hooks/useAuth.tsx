@@ -45,7 +45,6 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
-      setLoading(true);
       setUser(user);
       if (user) {
         const profile = await fetchUserProfile(user.uid);
@@ -57,15 +56,13 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         } else if (pathname.startsWith('/login')) {
           router.push('/');
         }
-      } else {
-        setUserProfile(null);
       }
       setLoading(false);
     });
 
     return () => unsubscribe();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [router]); // Add router to dependency array
+  }, []);
 
   const value = {
     user,
@@ -76,14 +73,18 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     reloadUserProfile,
     uid: user?.uid || null,
   };
+  
+  if (loading) {
+    return (
+      <div className="flex-grow flex items-center justify-center min-h-screen">
+        <LoadingSpinner size={60} />
+      </div>
+    )
+  }
 
   return (
     <AuthContext.Provider value={value}>
-        {loading ? (
-             <div className="flex-grow flex items-center justify-center min-h-screen">
-                <LoadingSpinner size={60} />
-            </div>
-        ) : children}
+        {children}
     </AuthContext.Provider>
   );
 };
