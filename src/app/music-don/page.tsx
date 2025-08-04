@@ -120,7 +120,7 @@ function MusicDonContent() {
   const playingSourcesRef = useRef<AudioBufferSourceNode[]>([]);
   
   const playbackStartTimeRef = useRef(0);
-  const playbackPauseTimeRef = useRef(0);
+  const lastPauseTimeRef = useRef(0);
 
   const [autotuneKey, setAutotuneKey] = useState('C');
   const [autotuneScale, setAutotuneScale] = useState('Major');
@@ -680,7 +680,7 @@ function MusicDonContent() {
   }
 
   const drawVisualizer = useCallback(() => {
-    if (!analyserRef.current || !visualizerCanvasRef.current || !isPlaying) return;
+    if (!analyserRef.current || !visualizerCanvasRef.current) return;
     
     const analyser = analyserRef.current;
     const canvas = visualizerCanvasRef.current;
@@ -729,93 +729,103 @@ function MusicDonContent() {
   }, [isPlaying]);
 
   const stopPlayback = useCallback(() => {
+    if (animationFrameRef.current) {
+        cancelAnimationFrame(animationFrameRef.current);
+    }
     playingSourcesRef.current.forEach(source => {
       try {
         source.stop(0);
-        source.disconnect();
       } catch (e) {
         // Ignore errors from stopping already stopped sources
       }
     });
     playingSourcesRef.current = [];
-    if (animationFrameRef.current) {
-      cancelAnimationFrame(animationFrameRef.current);
-      animationFrameRef.current = undefined;
-    }
   }, []);
 
-  const startPlayback = useCallback((startTime: number) => {
+  const startPlayback = useCallback(() => {
     if (!audioContextRef.current) return;
-    stopPlayback();
     
     const context = audioContextRef.current;
-    context.resume();
+    if (context.state === 'suspended') {
+      context.resume();
+    }
+    
+    stopPlayback(); // Stop any previous playback
 
     const soloTrack = tracks.find(t => t.isSolo);
     const tracksToPlay = soloTrack ? [soloTrack] : tracks.filter(t => !t.isMuted);
 
-    playbackStartTimeRef.current = context.currentTime - startTime;
-    
     const newSources: AudioBufferSourceNode[] = [];
+    
     tracksToPlay.forEach(track => {
-      const trackGainNode = context.createGain();
-      trackGainNode.gain.value = track.volume / 100;
-      trackGainNode.connect(masterGainRef.current!);
+        const trackGainNode = context.createGain();
+        trackGainNode.gain.value = track.volume / 100;
+        trackGainNode.connect(masterGainRef.current!);
 
-      track.clips.forEach(clip => {
-        if (clip.buffer && clip.end > startTime) {
-          const source = context.createBufferSource();
-          source.buffer = clip.buffer;
-          source.connect(trackGainNode);
+        track.clips.forEach(clip => {
+            if (clip.buffer && clip.end > currentTime) {
+                const source = context.createBufferSource();
+                source.buffer = clip.buffer;
+                source.connect(trackGainNode);
 
-          const offset = Math.max(0, startTime - clip.start);
-          const when = Math.max(0, clip.start - startTime);
-          const duration = clip.end - (startTime + offset);
-
-          if(duration > 0) {
-             source.start(context.currentTime + when, offset, duration);
-             newSources.push(source);
-          }
-        }
-      });
+                const offset = Math.max(0, currentTime - clip.start);
+                const duration = clip.end - (clip.start + offset);
+                
+                if (duration > 0) {
+                    source.start(0, offset, duration);
+                    newSources.push(source);
+                }
+            }
+        });
     });
+
     playingSourcesRef.current = newSources;
+    playbackStartTimeRef.current = context.currentTime;
+    lastPauseTimeRef.current = currentTime;
 
-    const updatePlayhead = () => {
-      if (!audioContextRef.current) return;
+    const animate = () => {
+        if (!audioContextRef.current) return;
+        const elapsedTime = audioContextRef.current.currentTime - playbackStartTimeRef.current;
+        const newCurrentTime = lastPauseTimeRef.current + elapsedTime;
+        
+        if (newCurrentTime >= totalDuration) {
+            setIsPlaying(false);
+            setCurrentTime(0);
+            return;
+        }
 
-      const newTime = audioContextRef.current.currentTime - playbackStartTimeRef.current;
-      if (newTime >= totalDuration) {
-        setIsPlaying(false);
-        setCurrentTime(0);
-      } else {
-        setCurrentTime(newTime);
-        animationFrameRef.current = requestAnimationFrame(updatePlayhead);
-      }
+        setCurrentTime(newCurrentTime);
+        animationFrameRef.current = requestAnimationFrame(animate);
     };
     
-    if (isPlaying) {
-        animationFrameRef.current = requestAnimationFrame(updatePlayhead);
-        drawVisualizer();
-    }
-  }, [tracks, totalDuration, stopPlayback, drawVisualizer, isPlaying]);
+    animate();
+    drawVisualizer();
+
+  }, [tracks, currentTime, totalDuration, stopPlayback, drawVisualizer]);
   
   const handlePlayPause = () => {
     const newIsPlaying = !isPlaying;
     setIsPlaying(newIsPlaying);
-
-    if (newIsPlaying) {
-        startPlayback(currentTime);
-    } else {
-        stopPlayback();
-    }
   }
+
+  useEffect(() => {
+    if(isPlaying) {
+      startPlayback();
+    } else {
+      stopPlayback();
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isPlaying]);
 
   const handleSeek = (newTime: number) => {
     const clampedTime = Math.max(0, Math.min(newTime, totalDuration));
-    setCurrentTime(clampedTime);
     if (isPlaying) {
-      startPlayback(clampedTime);
+        stopPlayback();
+    }
+    setCurrentTime(clampedTime);
+    if(isPlaying) {
+      const timeout = setTimeout(() => startPlayback(), 0);
+      return () => clearTimeout(timeout);
     }
   };
 
