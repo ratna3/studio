@@ -1,3 +1,4 @@
+
 import type {NextConfig} from 'next';
 
 const nextConfig: NextConfig = {
@@ -23,6 +24,9 @@ const nextConfig: NextConfig = {
         pathname: '/**',
       },
     ],
+  },
+  experimental: {
+    allowedDevOrigins: ["https://*.cloudworkstations.dev"],
   },
   webpack: (config, { isServer }) => {
     // This is to support the 'wav' package which has some node-specific dependencies.
