@@ -37,7 +37,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { autotuneClip } from '@/ai/flows/autotune';
 import { AuthGuard } from '@/components/layout/AuthGuard';
 import { useAuth } from '@/hooks/useAuth';
-import { AudioVisualizer } from '@/components/common/AudioVisualizer';
 
 interface Clip {
   id: string;
@@ -116,7 +115,6 @@ function MusicDonContent() {
   const bassFilterRef = useRef<BiquadFilterNode | null>(null);
   const midFilterRef = useRef<BiquadFilterNode | null>(null);
   const trebleFilterRef = useRef<BiquadFilterNode | null>(null);
-  const analyserRef = useRef<AnalyserNode | null>(null);
   
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -233,14 +231,10 @@ function MusicDonContent() {
     trebleFilterRef.current.type = 'highshelf';
     trebleFilterRef.current.frequency.value = 4000;
     
-    analyserRef.current = context.createAnalyser();
-    analyserRef.current.fftSize = 256;
-
     masterGainRef.current.connect(bassFilterRef.current);
     bassFilterRef.current.connect(midFilterRef.current);
     midFilterRef.current.connect(trebleFilterRef.current);
-    trebleFilterRef.current.connect(analyserRef.current);
-    analyserRef.current.connect(context.destination);
+    trebleFilterRef.current.connect(context.destination);
     
     const handleKeyDown = (e: KeyboardEvent) => {
         if((e.key === 'Delete' || e.key === 'Backspace') && selectedClipId) {
@@ -806,14 +800,7 @@ function MusicDonContent() {
              <CardHeader><CardTitle className="flex items-center gap-2 text-lg"><SlidersHorizontal/> Master Output</CardTitle></CardHeader>
             <CardContent className="p-4 flex gap-4 h-48">
                   <div className="flex-grow flex items-center justify-center">
-                    {analyserRef.current && (
-                        <AudioVisualizer
-                            analyser={analyserRef.current}
-                            barColor="hsl(var(--primary))"
-                            width={500}
-                            height={120}
-                        />
-                    )}
+                    <p className="text-sm text-muted-foreground">Visualizer removed</p>
                   </div>
                   <div className="flex justify-around items-center gap-4">
                       <div className="flex flex-col items-center gap-2"><Label>Bass</Label><Slider orientation="vertical" value={[eq.bass]} onValueChange={(v) => handleEqChange('bass', v[0])} min={-10} max={10} step={1} className="h-32"/><span className="text-xs font-mono">{eq.bass.toFixed(1)} dB</span></div>
