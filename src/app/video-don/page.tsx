@@ -664,22 +664,33 @@ const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     }
   }
 
-    const handleGenerateImage = async (isSticker: boolean) => {
-    const prompt = isSticker ? aiStickerPrompt : aiImagePrompt;
-    const finalPrompt = isSticker ? `A high-quality, professional, anime style sticker of a ${prompt} with a transparent background` : prompt;
+    const handleGenerateImage = async (mode: 'generate' | 'sticker' | 'variant', prompt: string) => {
+    let finalPrompt = prompt;
+    let photoDataUri: string | undefined = undefined;
+
+    if (mode === 'sticker') {
+        finalPrompt = `A high-quality, professional, anime style sticker of a ${prompt} with a transparent background`;
+    } else if (mode === 'variant') {
+        if (!selectedAsset || selectedAsset.type !== 'image') {
+            toast({ variant: 'destructive', title: 'No Image Selected', description: 'Please select an image in the media bin to generate a variant.' });
+            return;
+        }
+        photoDataUri = selectedAsset.url;
+        finalPrompt = `Generate a creative variation of this image, inspired by the following keywords: ${prompt || 'artistic, detailed'}`;
+    }
     
-    if (!prompt) {
+    if (!finalPrompt && mode !== 'variant') {
         toast({ variant: 'destructive', title: 'Prompt is empty' });
         return;
     }
     
-    if (isSticker) setIsStickerLoading(true);
+    if (mode === 'sticker') setIsStickerLoading(true);
     else setIsImageLoading(true);
 
     toast({ title: 'Generating AI Image...', description: 'This may take a moment.' });
     
     try {
-        const result = await imageGeneration({ prompt: finalPrompt });
+        const result = await imageGeneration({ prompt: finalPrompt, photoDataUri });
         if (result.media) {
             const newAsset: Asset = {
                 id: `asset-${Date.now()}-ai-img`,
@@ -696,7 +707,7 @@ const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
         console.error("AI Image Generation Failed", e);
         toast({ variant: 'destructive', title: 'AI Generation Failed', description: e.message || 'An unknown error occurred.' });
     } finally {
-        if (isSticker) setIsStickerLoading(false);
+        if (mode === 'sticker') setIsStickerLoading(false);
         else setIsImageLoading(false);
     }
   };
@@ -810,9 +821,14 @@ const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
                                     value={aiImagePrompt}
                                     onChange={(e) => setAiImagePrompt(e.target.value)}
                                 />
-                                <Button className="w-full" onClick={() => handleGenerateImage(false)} disabled={isImageLoading}>
-                                    {isImageLoading ? <LoadingSpinner/> : 'Generate Image'}
-                                </Button>
+                                <div className="grid grid-cols-2 gap-2">
+                                    <Button className="w-full" onClick={() => handleGenerateImage('generate', aiImagePrompt)} disabled={isImageLoading}>
+                                        {isImageLoading && !isStickerLoading ? <LoadingSpinner/> : 'Generate'}
+                                    </Button>
+                                    <Button className="w-full" variant="secondary" onClick={() => handleGenerateImage('variant', aiImagePrompt)} disabled={isImageLoading || !selectedAsset || selectedAsset.type !== 'image'}>
+                                        {isImageLoading && !isStickerLoading ? <LoadingSpinner/> : 'Variant'}
+                                    </Button>
+                                </div>
                            </div>
                             <Separator />
                            <div className="space-y-2">
@@ -822,9 +838,14 @@ const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
                                     value={aiStickerPrompt}
                                     onChange={(e) => setAiStickerPrompt(e.target.value)}
                                 />
-                                <Button className="w-full" onClick={() => handleGenerateImage(true)} disabled={isStickerLoading}>
-                                    {isStickerLoading ? <LoadingSpinner/> : 'Generate Sticker'}
-                                </Button>
+                                <div className="grid grid-cols-2 gap-2">
+                                  <Button className="w-full" onClick={() => handleGenerateImage('sticker', aiStickerPrompt)} disabled={isStickerLoading}>
+                                      {isStickerLoading ? <LoadingSpinner/> : 'Generate'}
+                                  </Button>
+                                   <Button className="w-full" variant="secondary" onClick={() => handleGenerateImage('variant', aiStickerPrompt)} disabled={isStickerLoading || !selectedAsset || selectedAsset.type !== 'image'}>
+                                      {isStickerLoading ? <LoadingSpinner/> : 'Variant'}
+                                  </Button>
+                                </div>
                            </div>
                         </CardContent>
                     </Card>
