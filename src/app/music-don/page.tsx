@@ -120,7 +120,7 @@ function MusicDonContent() {
   const animationFrameRef = useRef<number>();
   const playingSourcesRef = useRef<AudioBufferSourceNode[]>([]);
   const playbackStartTimeRef = useRef(0);
-  const lastTimeRef = useRef(0);
+  const playbackStartOffsetRef = useRef(0);
 
   const [autotuneKey, setAutotuneKey] = useState('C');
   const [autotuneScale, setAutotuneScale] = useState('Major');
@@ -133,7 +133,6 @@ function MusicDonContent() {
   const analyserRef = useRef<AnalyserNode | null>(null);
   const visualizerCanvasRef = useRef<HTMLCanvasElement | null>(null);
   
-  // Undo/Redo State
   const [history, setHistory] = useState<EditorState[]>([]);
   const [historyIndex, setHistoryIndex] = useState(-1);
 
@@ -151,8 +150,6 @@ function MusicDonContent() {
   };
 
   const getCurrentState = useCallback((): EditorState => {
-    // We don't save the AudioBuffer in history as it's not serializable and can be large.
-    // We reload it from the URL when needed.
     const tracksWithoutBuffers = tracks.map(track => ({
       ...track,
       clips: track.clips.map(({ buffer, ...clip }) => clip)
@@ -172,7 +169,6 @@ function MusicDonContent() {
   }, [getCurrentState, history, historyIndex]);
 
   const restoreState = useCallback(async (state: EditorState) => {
-    // Reload buffers when restoring state
     const tracksWithBuffers = await Promise.all(state.tracks.map(async (track) => {
       const clipsWithBuffers = await Promise.all(track.clips.map(async (clip) => {
         const existingClip = tracks.find(t => t.id === track.id)?.clips.find(c => c.id === clip.id);
@@ -211,7 +207,6 @@ function MusicDonContent() {
     audioContextRef.current = context;
     masterGainRef.current = context.createGain();
 
-    // Setup EQ Filters
     bassFilterRef.current = context.createBiquadFilter();
     bassFilterRef.current.type = 'lowshelf';
     bassFilterRef.current.frequency.value = 250;
@@ -225,11 +220,9 @@ function MusicDonContent() {
     trebleFilterRef.current.type = 'highshelf';
     trebleFilterRef.current.frequency.value = 4000;
     
-    // Setup Analyser for Visualizer
     analyserRef.current = context.createAnalyser();
     analyserRef.current.fftSize = 2048;
 
-    // Connect EQ chain: bass -> mid -> treble -> masterGain -> analyser -> destination
     bassFilterRef.current.connect(midFilterRef.current);
     midFilterRef.current.connect(trebleFilterRef.current);
     trebleFilterRef.current.connect(masterGainRef.current);
@@ -259,7 +252,6 @@ function MusicDonContent() {
     }
     window.addEventListener('click', handleClick);
 
-    // Initial history state
     recordHistory();
 
     return () => {
@@ -274,7 +266,6 @@ function MusicDonContent() {
   }, [contextMenu]);
 
   useEffect(() => {
-    // This effect ensures we have an initial state in history.
     if(history.length === 0) {
       recordHistory();
     }
@@ -746,9 +737,83 @@ function MusicDonContent() {
 
   }, [isPlaying]);
 
+  const stopPlayback = useCallback(() => {
+    playingSourcesRef.current.forEach(source => {
+      try {
+        source.stop();
+      } catch (e) {
+        // Ignore errors from stopping already stopped sources
+      }
+    });
+    playingSourcesRef.current = [];
+    if (animationFrameRef.current) {
+      cancelAnimationFrame(animationFrameRef.current);
+    }
+  }, []);
+
+  const startPlayback = useCallback(() => {
+    if (!audioContextRef.current) return;
+    audioContextRef.current.resume();
+
+    stopPlayback();
+
+    const soloTrack = tracks.find(t => t.isSolo);
+    const tracksToPlay = soloTrack ? [soloTrack] : tracks.filter(t => !t.isMuted);
+
+    playbackStartTimeRef.current = audioContextRef.current.currentTime;
+    playbackStartOffsetRef.current = currentTime;
+
+    tracksToPlay.forEach(track => {
+      const trackGainNode = audioContextRef.current!.createGain();
+      trackGainNode.gain.value = track.volume / 100;
+      trackGainNode.connect(bassFilterRef.current!);
+
+      track.clips.forEach(clip => {
+        if (clip.buffer && clip.end > currentTime) {
+          const source = audioContextRef.current!.createBufferSource();
+          source.buffer = clip.buffer;
+          source.connect(trackGainNode);
+
+          const offset = Math.max(0, currentTime - clip.start);
+          const when = Math.max(0, clip.start - currentTime);
+
+          source.start(audioContextRef.current!.currentTime + when, offset);
+          playingSourcesRef.current.push(source);
+        }
+      });
+    });
+
+    const updatePlayhead = () => {
+      if (!audioContextRef.current) return;
+      const newTime = playbackStartOffsetRef.current + (audioContextRef.current.currentTime - playbackStartTimeRef.current);
+      if (newTime >= totalDuration) {
+        setIsPlaying(false);
+        setCurrentTime(0);
+      } else {
+        setCurrentTime(newTime);
+        animationFrameRef.current = requestAnimationFrame(updatePlayhead);
+      }
+    };
+    
+    animationFrameRef.current = requestAnimationFrame(updatePlayhead);
+    drawVisualizer();
+  }, [currentTime, stopPlayback, totalDuration, tracks, drawVisualizer]);
+  
   const handlePlayPause = () => {
-      setIsPlaying(!isPlaying);
+      setIsPlaying(prev => !prev);
   }
+
+  useEffect(() => {
+    if (isPlaying) {
+      startPlayback();
+    } else {
+      stopPlayback();
+    }
+
+    return () => {
+        stopPlayback();
+    }
+  }, [isPlaying, startPlayback, stopPlayback]);
 
   const handleRewind = () => {
     const newTime = Math.max(0, currentTime - 5);
@@ -759,71 +824,6 @@ function MusicDonContent() {
     const newTime = Math.min(totalDuration, currentTime + 5);
     setCurrentTime(newTime);
   };
-  
-    useEffect(() => {
-    if (!audioContextRef.current) return;
-  
-    const updatePlayhead = () => {
-      if (isPlaying) {
-        const elapsedTime = (performance.now() - lastTimeRef.current) / 1000;
-        const newTime = currentTime + elapsedTime;
-        lastTimeRef.current = performance.now();
-  
-        if (newTime > totalDuration) {
-          setIsPlaying(false);
-          setCurrentTime(0);
-        } else {
-          setCurrentTime(newTime);
-        }
-        animationFrameRef.current = requestAnimationFrame(updatePlayhead);
-      }
-    };
-  
-    if (isPlaying) {
-      audioContextRef.current.resume();
-      lastTimeRef.current = performance.now();
-      playbackStartTimeRef.current = audioContextRef.current.currentTime - currentTime;
-      
-      const soloTrack = tracks.find(t => t.isSolo);
-      const tracksToPlay = soloTrack ? [soloTrack] : tracks.filter(t => !t.isMuted);
-
-      playingSourcesRef.current.forEach(s => s.stop());
-      playingSourcesRef.current = [];
-  
-      tracksToPlay.forEach(track => {
-        track.clips.forEach(clip => {
-          if (clip.buffer && clip.end > currentTime) {
-            const source = audioContextRef.current!.createBufferSource();
-            source.buffer = clip.buffer;
-            
-            const trackGainNode = audioContextRef.current!.createGain();
-            trackGainNode.gain.value = track.volume / 100;
-            trackGainNode.connect(bassFilterRef.current!);
-            source.connect(trackGainNode);
-            
-            const offset = Math.max(0, currentTime - clip.start);
-            const when = clip.start - currentTime;
-            
-            source.start(Math.max(0, audioContextRef.current!.currentTime + when), offset);
-            playingSourcesRef.current.push(source);
-          }
-        });
-      });
-  
-      animationFrameRef.current = requestAnimationFrame(updatePlayhead);
-      drawVisualizer();
-
-    } else {
-        if (animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current);
-        playingSourcesRef.current.forEach(source => source.stop());
-        playingSourcesRef.current = [];
-    }
-  
-    return () => {
-      if (animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current);
-      playingSourcesRef.current.forEach(source => source.stop());
-    };
-  }, [isPlaying, tracks, drawVisualizer, totalDuration, currentTime]);
 
   const handleApplyAutotune = async () => {
     if (!selectedClipId) {
@@ -1011,7 +1011,7 @@ function MusicDonContent() {
                 ))}
               </div>
               <div
-                className="absolute top-6 bottom-0 w-0.5 bg-red-500 z-20 pointer-events-none"
+                className="absolute top-0 bottom-0 w-0.5 bg-red-500 z-20 pointer-events-none"
                 style={{ left: `${currentTime * PIXELS_PER_SECOND}px` }}
               />
               <div className="space-y-2 mt-2 h-[calc(100%-3rem)]">
