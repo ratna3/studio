@@ -120,7 +120,7 @@ function MusicDonContent() {
   const animationFrameRef = useRef<number>();
   const playingSourcesRef = useRef<AudioBufferSourceNode[]>([]);
   const playbackStartTimeRef = useRef(0);
-  const pauseTimeRef = useRef(0);
+  const lastTimeRef = useRef(0);
 
   const [autotuneKey, setAutotuneKey] = useState('C');
   const [autotuneScale, setAutotuneScale] = useState('Major');
@@ -746,86 +746,84 @@ function MusicDonContent() {
 
   }, [isPlaying]);
 
-  const updatePlayhead = useCallback(() => {
-    if (isPlaying && audioContextRef.current) {
-        const elapsedTime = audioContextRef.current.currentTime - playbackStartTimeRef.current;
-        const newCurrentTime = pauseTimeRef.current + elapsedTime;
-        
-        if(newCurrentTime > totalDuration) {
-            setIsPlaying(false);
-            setCurrentTime(0);
-            pauseTimeRef.current = 0;
-            if (animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current);
-        } else {
-            setCurrentTime(newCurrentTime);
-            animationFrameRef.current = requestAnimationFrame(updatePlayhead);
-        }
-    } else {
-       if (animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current);
-    }
-  }, [isPlaying, totalDuration]);
-
-  const handlePlay = () => {
-    if (isPlaying || !audioContextRef.current) return;
-    
-    audioContextRef.current.resume();
-    setIsPlaying(true);
-    playbackStartTimeRef.current = audioContextRef.current.currentTime;
-
-    const soloTrack = tracks.find(t => t.isSolo);
-    const tracksToPlay = soloTrack ? [soloTrack] : tracks.filter(t => !t.isMuted);
-
-    playingSourcesRef.current = [];
-
-    tracksToPlay.forEach(track => {
-      track.clips.forEach(clip => {
-        if (clip.buffer && clip.end > pauseTimeRef.current) {
-          const source = audioContextRef.current!.createBufferSource();
-          source.buffer = clip.buffer;
-          
-          const trackGainNode = audioContextRef.current!.createGain();
-          trackGainNode.gain.value = track.volume / 100;
-          trackGainNode.connect(bassFilterRef.current!);
-          source.connect(trackGainNode);
-          
-          const offset = Math.max(0, pauseTimeRef.current - clip.start);
-          const when = clip.start - pauseTimeRef.current;
-          
-          source.start(Math.max(0, when), offset);
-          playingSourcesRef.current.push(source);
-        }
-      });
-    });
-
-    animationFrameRef.current = requestAnimationFrame(updatePlayhead);
-    drawVisualizer();
-  };
-  
-  const handlePause = () => {
-    if (!isPlaying || !audioContextRef.current) return;
-    
-    setIsPlaying(false);
-    pauseTimeRef.current += audioContextRef.current.currentTime - playbackStartTimeRef.current;
-    
-    playingSourcesRef.current.forEach(source => source.stop());
-    playingSourcesRef.current = [];
-
-    if(animationFrameRef.current) {
-        cancelAnimationFrame(animationFrameRef.current);
-    }
-  };
+  const handlePlayPause = () => {
+      setIsPlaying(!isPlaying);
+  }
 
   const handleRewind = () => {
     const newTime = Math.max(0, currentTime - 5);
-    pauseTimeRef.current = newTime;
     setCurrentTime(newTime);
   };
 
   const handleFastForward = () => {
     const newTime = Math.min(totalDuration, currentTime + 5);
-    pauseTimeRef.current = newTime;
     setCurrentTime(newTime);
   };
+  
+    useEffect(() => {
+    if (!audioContextRef.current) return;
+  
+    const updatePlayhead = () => {
+      if (isPlaying) {
+        const elapsedTime = (performance.now() - lastTimeRef.current) / 1000;
+        const newTime = currentTime + elapsedTime;
+        lastTimeRef.current = performance.now();
+  
+        if (newTime > totalDuration) {
+          setIsPlaying(false);
+          setCurrentTime(0);
+        } else {
+          setCurrentTime(newTime);
+        }
+        animationFrameRef.current = requestAnimationFrame(updatePlayhead);
+      }
+    };
+  
+    if (isPlaying) {
+      audioContextRef.current.resume();
+      lastTimeRef.current = performance.now();
+      playbackStartTimeRef.current = audioContextRef.current.currentTime - currentTime;
+      
+      const soloTrack = tracks.find(t => t.isSolo);
+      const tracksToPlay = soloTrack ? [soloTrack] : tracks.filter(t => !t.isMuted);
+
+      playingSourcesRef.current.forEach(s => s.stop());
+      playingSourcesRef.current = [];
+  
+      tracksToPlay.forEach(track => {
+        track.clips.forEach(clip => {
+          if (clip.buffer && clip.end > currentTime) {
+            const source = audioContextRef.current!.createBufferSource();
+            source.buffer = clip.buffer;
+            
+            const trackGainNode = audioContextRef.current!.createGain();
+            trackGainNode.gain.value = track.volume / 100;
+            trackGainNode.connect(bassFilterRef.current!);
+            source.connect(trackGainNode);
+            
+            const offset = Math.max(0, currentTime - clip.start);
+            const when = clip.start - currentTime;
+            
+            source.start(Math.max(0, audioContextRef.current!.currentTime + when), offset);
+            playingSourcesRef.current.push(source);
+          }
+        });
+      });
+  
+      animationFrameRef.current = requestAnimationFrame(updatePlayhead);
+      drawVisualizer();
+
+    } else {
+        if (animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current);
+        playingSourcesRef.current.forEach(source => source.stop());
+        playingSourcesRef.current = [];
+    }
+  
+    return () => {
+      if (animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current);
+      playingSourcesRef.current.forEach(source => source.stop());
+    };
+  }, [isPlaying, tracks, drawVisualizer, totalDuration, currentTime]);
 
   const handleApplyAutotune = async () => {
     if (!selectedClipId) {
@@ -927,7 +925,7 @@ function MusicDonContent() {
           </div>
           <div className="flex items-center gap-2">
             <Button variant="ghost" size="icon" onClick={handleRewind}><Rewind /></Button>
-            <Button variant="ghost" size="icon" className="w-12 h-12 bg-primary/20 text-primary hover:bg-primary/30" onClick={isPlaying ? handlePause : handlePlay}>
+            <Button variant="ghost" size="icon" className="w-12 h-12 bg-primary/20 text-primary hover:bg-primary/30" onClick={handlePlayPause}>
               {isPlaying ? <Pause className="w-8 h-8" /> : <Play className="w-8 h-8" />}
             </Button>
             <Button variant="ghost" size="icon" onClick={handleFastForward}><FastForward /></Button>
