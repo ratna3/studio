@@ -61,6 +61,13 @@ interface EditorState {
   totalDuration: number;
 }
 
+interface ContextMenuState {
+    visible: boolean;
+    x: number;
+    y: number;
+    clipId: string | null;
+}
+
 
 const musicalKeys = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 const musicalScales = ['Major', 'Minor', 'Dorian', 'Phrygian', 'Lydian', 'Mixolydian', 'Locrian'];
@@ -129,6 +136,8 @@ function MusicDonContent() {
   // Undo/Redo State
   const [history, setHistory] = useState<EditorState[]>([]);
   const [historyIndex, setHistoryIndex] = useState(-1);
+
+  const [contextMenu, setContextMenu] = useState<ContextMenuState>({ visible: false, x: 0, y: 0, clipId: null });
   
   const tracks = _tracks;
   const totalDuration = _totalDuration;
@@ -243,6 +252,13 @@ function MusicDonContent() {
     }
     window.addEventListener('keydown', handleKeyDown);
 
+    const handleClick = () => {
+        if (contextMenu.visible) {
+            setContextMenu({ ...contextMenu, visible: false });
+        }
+    }
+    window.addEventListener('click', handleClick);
+
     // Initial history state
     recordHistory();
 
@@ -252,9 +268,10 @@ function MusicDonContent() {
             cancelAnimationFrame(animationFrameRef.current);
         }
         window.removeEventListener('keydown', handleKeyDown);
+        window.removeEventListener('click', handleClick);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [contextMenu]);
 
   useEffect(() => {
     // This effect ensures we have an initial state in history.
@@ -528,6 +545,13 @@ function MusicDonContent() {
     }
   }
 
+    const handleClipContextMenu = (e: ReactMouseEvent, clipId: string) => {
+        e.preventDefault();
+        e.stopPropagation();
+        setSelectedClipId(clipId);
+        setContextMenu({ visible: true, x: e.clientX, y: e.clientY, clipId });
+    };
+
   const handleTrimMouseDown = (e: ReactMouseEvent, clipId: string, handle: 'start' | 'end') => {
       e.stopPropagation();
       setActiveTool('trim');
@@ -603,7 +627,8 @@ function MusicDonContent() {
       setActiveTool('move');
   };
 
-  const handleDeleteClip = (clipId: string) => {
+  const handleDeleteClip = (clipId: string | null) => {
+    if (!clipId) return;
     setTracks(prev => prev.map(track => ({
         ...track,
         clips: track.clips.filter(clip => clip.id !== clipId)
@@ -869,6 +894,24 @@ function MusicDonContent() {
 
   return (
     <div className="flex-grow flex flex-col p-4 gap-4 pt-24" onMouseMove={handleTimelineMouseMove} onMouseUp={handleTimelineMouseUp} onMouseLeave={handleTimelineMouseUp}>
+        {contextMenu.visible && (
+            <div
+                style={{ top: contextMenu.y, left: contextMenu.x }}
+                className="absolute z-50 bg-card border border-border rounded-md shadow-lg p-1"
+            >
+                <Button
+                    variant="ghost"
+                    className="w-full justify-start px-2 py-1 h-auto text-sm"
+                    onClick={() => {
+                        handleDeleteClip(contextMenu.clipId);
+                        setContextMenu({ ...contextMenu, visible: false });
+                    }}
+                >
+                    <Trash2 className="mr-2 h-4 w-4" />
+                    Delete Clip
+                </Button>
+            </div>
+        )}
       <Card className="bg-card/80">
         <CardContent className="p-2 flex items-center justify-between">
           <div className="flex items-center gap-2">
@@ -997,6 +1040,7 @@ function MusicDonContent() {
                          }}
                          onMouseDown={(e) => handleClipMouseDown(e, clip.id, track.id)}
                          onClick={(e) => handleSplitClip(e, clip.id, track.id)}
+                         onContextMenu={(e) => handleClipContextMenu(e, clip.id)}
                       >
                           <div 
                               onMouseDown={(e) => handleTrimMouseDown(e, clip.id, 'start')}
