@@ -119,6 +119,7 @@ function MusicDonContent() {
   const [currentTime, setCurrentTime] = useState(0);
   const animationFrameRef = useRef<number>();
   const playingSourcesRef = useRef<AudioBufferSourceNode[]>([]);
+  
   const playbackStartTimeRef = useRef(0);
   const playbackStartOffsetRef = useRef(0);
 
@@ -263,14 +264,8 @@ function MusicDonContent() {
         window.removeEventListener('click', handleClick);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [contextMenu]);
+  }, []);
 
-  useEffect(() => {
-    if(history.length === 0) {
-      recordHistory();
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tracks, totalDuration]);
 
   const handleEqChange = (band: 'bass' | 'mid' | 'treble', value: number) => {
     setEq(prev => ({ ...prev, [band]: value }));
@@ -601,21 +596,19 @@ function MusicDonContent() {
 
   const handleTimelineMouseUp = () => {
     if (isTrimming || isMoving) {
+      if (isMoving) {
+        const { clipId, trackId } = isMoving;
+        const track = tracks.find(t => t.id === trackId);
+        const clip = track?.clips.find(c => c.id === clipId);
+        if (clip && clip.end > totalDuration) {
+          setTotalDuration(Math.ceil(clip.end) + 20);
+        }
+      }
       recordHistory();
     }
-    if (isTrimming) {
-        setIsTrimming(null);
-      }
-      if (isMoving) {
-          const { clipId, trackId } = isMoving;
-          const track = tracks.find(t => t.id === trackId);
-          const clip = track?.clips.find(c => c.id === clipId);
-          if (clip && clip.end > totalDuration) {
-            setTotalDuration(Math.ceil(clip.end) + 20);
-          }
-          setIsMoving(null);
-      }
-      setActiveTool('move');
+    setIsTrimming(null);
+    setIsMoving(null);
+    setActiveTool('move');
   };
 
   const handleDeleteClip = (clipId: string | null) => {
@@ -629,11 +622,11 @@ function MusicDonContent() {
     recordHistory();
   }
 
-  const handleSplitClip = (e: ReactMouseEvent, clipId: string, trackId: number) => {
+  const handleSplitClip = (e: ReactMouseEvent, clipId: string) => {
     if(activeTool !== 'cut' || !timelineRef.current) return;
     
     const timelineRect = timelineRef.current.getBoundingClientRect();
-    const splitTime = (e.clientX - timelineRect.left) / PIXELS_PER_SECOND;
+    const splitTime = (e.clientX - timelineRect.left + timelineRef.current.scrollLeft) / PIXELS_PER_SECOND;
 
     let clipToSplit: Clip | undefined;
     let trackOfClip: Track | undefined;
@@ -687,7 +680,7 @@ function MusicDonContent() {
   }
 
   const drawVisualizer = useCallback(() => {
-    if (!isPlaying || !analyserRef.current || !visualizerCanvasRef.current) return;
+    if (!analyserRef.current || !visualizerCanvasRef.current) return;
     
     const analyser = analyserRef.current;
     const canvas = visualizerCanvasRef.current;
@@ -740,7 +733,7 @@ function MusicDonContent() {
   const stopPlayback = useCallback(() => {
     playingSourcesRef.current.forEach(source => {
       try {
-        source.stop();
+        source.stop(0);
       } catch (e) {
         // Ignore errors from stopping already stopped sources
       }
@@ -748,10 +741,11 @@ function MusicDonContent() {
     playingSourcesRef.current = [];
     if (animationFrameRef.current) {
       cancelAnimationFrame(animationFrameRef.current);
+      animationFrameRef.current = undefined;
     }
   }, []);
 
-  const startPlayback = useCallback(() => {
+  const startPlayback = useCallback((startTime: number) => {
     if (!audioContextRef.current) return;
     audioContextRef.current.resume();
 
@@ -761,7 +755,7 @@ function MusicDonContent() {
     const tracksToPlay = soloTrack ? [soloTrack] : tracks.filter(t => !t.isMuted);
 
     playbackStartTimeRef.current = audioContextRef.current.currentTime;
-    playbackStartOffsetRef.current = currentTime;
+    playbackStartOffsetRef.current = startTime;
 
     tracksToPlay.forEach(track => {
       const trackGainNode = audioContextRef.current!.createGain();
@@ -769,13 +763,13 @@ function MusicDonContent() {
       trackGainNode.connect(bassFilterRef.current!);
 
       track.clips.forEach(clip => {
-        if (clip.buffer && clip.end > currentTime) {
+        if (clip.buffer && clip.end > startTime) {
           const source = audioContextRef.current!.createBufferSource();
           source.buffer = clip.buffer;
           source.connect(trackGainNode);
 
-          const offset = Math.max(0, currentTime - clip.start);
-          const when = Math.max(0, clip.start - currentTime);
+          const offset = Math.max(0, startTime - clip.start);
+          const when = Math.max(0, clip.start - startTime);
 
           source.start(audioContextRef.current!.currentTime + when, offset);
           playingSourcesRef.current.push(source);
@@ -784,45 +778,61 @@ function MusicDonContent() {
     });
 
     const updatePlayhead = () => {
-      if (!audioContextRef.current) return;
+      if (!audioContextRef.current || !isPlaying) return;
+
       const newTime = playbackStartOffsetRef.current + (audioContextRef.current.currentTime - playbackStartTimeRef.current);
       if (newTime >= totalDuration) {
         setIsPlaying(false);
         setCurrentTime(0);
+        stopPlayback();
       } else {
         setCurrentTime(newTime);
         animationFrameRef.current = requestAnimationFrame(updatePlayhead);
       }
     };
     
+    if (animationFrameRef.current) {
+      cancelAnimationFrame(animationFrameRef.current);
+    }
     animationFrameRef.current = requestAnimationFrame(updatePlayhead);
     drawVisualizer();
-  }, [currentTime, stopPlayback, totalDuration, tracks, drawVisualizer]);
+  }, [tracks, totalDuration, stopPlayback, isPlaying, drawVisualizer]);
   
+  useEffect(() => {
+    if (isPlaying) {
+      startPlayback(currentTime);
+    } else {
+      stopPlayback();
+    }
+    return () => stopPlayback();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isPlaying]);
+
   const handlePlayPause = () => {
       setIsPlaying(prev => !prev);
   }
 
-  useEffect(() => {
+  const handleSeek = (newTime: number) => {
+    const clampedTime = Math.max(0, Math.min(newTime, totalDuration));
+    setCurrentTime(clampedTime);
     if (isPlaying) {
-      startPlayback();
-    } else {
-      stopPlayback();
+      startPlayback(clampedTime);
     }
+  };
 
-    return () => {
-        stopPlayback();
-    }
-  }, [isPlaying, startPlayback, stopPlayback]);
+  const handleTimelineClick = (e: ReactMouseEvent) => {
+    if (!timelineRef.current) return;
+    const timelineRect = timelineRef.current.getBoundingClientRect();
+    const newTime = (e.clientX - timelineRect.left + timelineRef.current.scrollLeft) / PIXELS_PER_SECOND;
+    handleSeek(newTime);
+  };
 
   const handleRewind = () => {
-    const newTime = Math.max(0, currentTime - 5);
-    setCurrentTime(newTime);
+    handleSeek(currentTime - 5);
   };
 
   const handleFastForward = () => {
-    const newTime = Math.min(totalDuration, currentTime + 5);
-    setCurrentTime(newTime);
+    handleSeek(currentTime + 5);
   };
 
   const handleApplyAutotune = async () => {
@@ -1001,7 +1011,7 @@ function MusicDonContent() {
             }}><Plus className="mr-2"/> Add Track</Button>
         </div>
 
-        <Card className="flex-grow bg-card/50 p-2 overflow-x-auto">
+        <Card className="flex-grow bg-card/50 p-2 overflow-x-auto" onDoubleClick={handleTimelineClick}>
            <div ref={timelineRef} className="relative h-full" style={{width: `${totalDuration * PIXELS_PER_SECOND}px`}}>
               <div className="h-6 flex items-center border-b border-border">
                 {Array.from({ length: Math.ceil(totalDuration / 5) }).map((_, i) => (
@@ -1037,7 +1047,7 @@ function MusicDonContent() {
                             width: `${(clip.end - clip.start) * PIXELS_PER_SECOND}px`
                          }}
                          onMouseDown={(e) => handleClipMouseDown(e, clip.id, track.id)}
-                         onClick={(e) => handleSplitClip(e, clip.id, track.id)}
+                         onClick={(e) => handleSplitClip(e, clip.id)}
                          onContextMenu={(e) => handleClipContextMenu(e, clip.id)}
                       >
                           <div 
