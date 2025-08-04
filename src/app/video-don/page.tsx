@@ -3,7 +3,6 @@
 'use client';
 
 import React, { useState, useRef, useEffect, useCallback, MouseEvent as ReactMouseEvent } from 'react';
-import { Header } from '@/components/layout/Header';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
@@ -29,7 +28,7 @@ import {
   Copy,
   Undo2,
   Redo2,
-  Wand2, // New Icon
+  Wand2,
 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
@@ -120,9 +119,7 @@ function VideoDonContent() {
   const { toast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const programMonitorRef = useRef<HTMLDivElement>(null);
-  const videoElementRef = useRef<HTMLVideoElement>(null);
   const timelineContainerRef = useRef<HTMLDivElement>(null);
-  const playheadRef = useRef<HTMLDivElement>(null);
   const animationFrameRef = useRef<number>();
 
   const [isMovingClip, setIsMovingClip] = useState<{ clipId: string; startX: number; originalStart: number, trackId: string } | null>(null);
@@ -180,6 +177,22 @@ useEffect(() => {
     recordHistory();
 // eslint-disable-next-line react-hooks/exhaustive-deps
 }, []);
+
+const handleDeleteClip = (clipId: string) => {
+  setTracks(prev => prev.map(track => ({
+      ...track,
+      clips: track.clips.filter(c => c.id !== clipId)
+  })));
+  setTransitions(prev => prev.filter(t => t.fromClipId !== clipId && t.toClipId !== clipId));
+  setSelectedClipId(null);
+  recordHistory();
+};
+
+const handleDeleteTransition = (transitionId: string) => {
+  setTransitions(prev => prev.filter(t => t.id !== transitionId));
+  setSelectedTransitionId(null);
+  recordHistory();
+}
 
 useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -276,22 +289,6 @@ const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
       recordHistory();
   }
 
-  const handleDeleteClip = (clipId: string) => {
-    setTracks(prev => prev.map(track => ({
-        ...track,
-        clips: track.clips.filter(c => c.id !== clipId)
-    })));
-    setTransitions(prev => prev.filter(t => t.fromClipId !== clipId && t.toClipId !== clipId));
-    setSelectedClipId(null);
-    recordHistory();
-  };
-
-    const handleDeleteTransition = (transitionId: string) => {
-        setTransitions(prev => prev.filter(t => t.id !== transitionId));
-        setSelectedTransitionId(null);
-        recordHistory();
-    }
-
   const renderAsset = (asset: Asset) => {
     const Icon = asset.type === 'video' ? Film : asset.type === 'audio' ? Music : ImageIcon;
     return (
@@ -316,8 +313,7 @@ const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
   };
 
   const updatePlaybackTime = useCallback(() => {
-    const videoElement = videoElementRef.current;
-    if (isPlaying && videoElement) {
+    if (isPlaying) {
         setCurrentTime(prev => {
             const newTime = prev + 1/60; // Assumes 60fps for smooth update
             if (newTime >= totalDuration) {
@@ -348,21 +344,20 @@ const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     }, [isPlaying, updatePlaybackTime]);
 
   const syncPlayhead = useCallback(() => {
-    const videoEl = videoElementRef.current;
-    if (!videoEl || !programMonitorRef.current) return;
+    const monitor = programMonitorRef.current;
+    if (!monitor) return;
 
     // Clear previous state
-    programMonitorRef.current.innerHTML = '';
-    programMonitorRef.current.style.backgroundColor = 'black';
+    monitor.innerHTML = '';
+    monitor.style.backgroundColor = 'black';
 
-    const activeClips = tracks
+    const activeVideoClips = tracks
         .filter(t => t.type === 'video' && t.visible)
         .flatMap(t => t.clips)
         .filter(c => currentTime >= c.start && currentTime < c.end)
         .sort((a, b) => tracks.findIndex(t => t.id === b.trackId) - tracks.findIndex(t => t.id === a.trackId));
 
-    if (activeClips.length === 0) {
-        videoEl.src = '';
+    if (activeVideoClips.length === 0) {
         return;
     }
     
@@ -376,51 +371,42 @@ const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
         const toClip = tracks.flatMap(tr => tr.clips).find(c => c.id === activeTransition.toClipId)!;
         const fromAsset = assets.find(a => a.id === fromClip.assetId)!;
         const toAsset = assets.find(a => a.id === toClip.assetId)!;
-
         const progress = (currentTime - (fromClip.end - activeTransition.duration)) / activeTransition.duration;
 
-        programMonitorRef.current.style.backgroundColor = activeTransition.type === 'fade-to-black' && progress > 0.5 ? 'black' : 'transparent';
-        
-        // From Clip
-        const fromEl = document.createElement(fromAsset.type === 'image' ? 'img' : 'video') as HTMLImageElement | HTMLVideoElement;
-        fromEl.src = fromAsset.url;
-        fromEl.style.position = 'absolute';
-        fromEl.style.width = '100%';
-        fromEl.style.height = '100%';
-        fromEl.style.objectFit = 'contain';
-        if (activeTransition.type === 'cross-fade') {
-            fromEl.style.opacity = `${1 - progress}`;
-        } else if (activeTransition.type === 'fade-to-black') {
-            fromEl.style.opacity = `${Math.min(1, (1-progress) * 2)}`;
-        }
-        if ('currentTime' in fromEl) {
-           (fromEl as HTMLVideoElement).currentTime = fromClip.clipStart + (currentTime - fromClip.start);
-           (fromEl as HTMLVideoElement).muted = true;
-           (fromEl as HTMLVideoElement).play().catch(() => {});
-        }
-        programMonitorRef.current.appendChild(fromEl);
+        const createMediaElement = (asset: Asset, clip: TimelineClip, opacity: number) => {
+            const el = document.createElement(asset.type === 'image' ? 'img' : 'video') as HTMLImageElement | HTMLVideoElement;
+            el.src = asset.url;
+            el.style.position = 'absolute';
+            el.style.width = '100%';
+            el.style.height = '100%';
+            el.style.objectFit = 'contain';
+            el.style.opacity = `${opacity * (clip.properties.opacity / 100)}`;
+            el.style.transform = `scale(${clip.properties.scale})`;
+            if ('currentTime' in el) {
+                (el as HTMLVideoElement).currentTime = clip.clipStart + (currentTime - clip.start);
+                (el as HTMLVideoElement).muted = true; // Mute video elements in preview
+                if (isPlaying) (el as HTMLVideoElement).play().catch(() => {});
+            }
+            return el;
+        };
 
-        // To Clip
-        const toEl = document.createElement(toAsset.type === 'image' ? 'img' : 'video') as HTMLImageElement | HTMLVideoElement;
-        toEl.src = toAsset.url;
-        toEl.style.position = 'absolute';
-        toEl.style.width = '100%';
-        toEl.style.height = '100%';
-        toEl.style.objectFit = 'contain';
+        let fromOpacity = 1, toOpacity = 0;
         if (activeTransition.type === 'cross-fade') {
-            toEl.style.opacity = `${progress}`;
+            fromOpacity = 1 - progress;
+            toOpacity = progress;
         } else if (activeTransition.type === 'fade-to-black') {
-            toEl.style.opacity = `${Math.max(0, (progress - 0.5) * 2)}`;
+            fromOpacity = Math.min(1, (1-progress) * 2);
+            toOpacity = Math.max(0, (progress - 0.5) * 2);
         }
-        if ('currentTime' in toEl) {
-           (toEl as HTMLVideoElement).currentTime = toClip.clipStart + (currentTime - toClip.start);
-           (toEl as HTMLVideoElement).muted = true;
-           (toEl as HTMLVideoElement).play().catch(() => {});
-        }
-        programMonitorRef.current.appendChild(toEl);
+
+        const fromEl = createMediaElement(fromAsset, fromClip, fromOpacity);
+        const toEl = createMediaElement(toAsset, toClip, toOpacity);
+        
+        monitor.appendChild(fromEl);
+        monitor.appendChild(toEl);
 
     } else {
-         const topClip = activeClips[0];
+         const topClip = activeVideoClips[0];
          const asset = assets.find(a => a.id === topClip.assetId);
          if (!asset) return;
          
@@ -430,19 +416,20 @@ const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
          el.style.height = '100%';
          el.style.objectFit = 'contain';
          el.style.opacity = `${topClip.properties.opacity / 100}`;
+         el.style.transform = `scale(${topClip.properties.scale})`;
          
          if ('currentTime' in el) {
             (el as HTMLVideoElement).currentTime = topClip.clipStart + (currentTime - topClip.start);
             (el as HTMLVideoElement).muted = true;
-            (el as HTMLVideoElement).play().catch(() => {});
+            if (isPlaying) (el as HTMLVideoElement).play().catch(() => {});
          }
-         programMonitorRef.current.appendChild(el);
+         monitor.appendChild(el);
     }
-  }, [assets, tracks, transitions, currentTime]);
+  }, [assets, tracks, transitions, currentTime, isPlaying]);
 
   useEffect(() => {
     syncPlayhead();
-  }, [currentTime, syncPlayhead]);
+  }, [currentTime, syncPlayhead, assets, tracks, transitions, isPlaying]);
 
   const handleSeek = (event: React.MouseEvent<HTMLDivElement>) => {
     if (!timelineContainerRef.current) return;
@@ -504,13 +491,13 @@ const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
                     if (isTrimmingClip.handle === 'start') {
                         const startDiff = newTime - isTrimmingClip.originalStart;
                         const newStart = Math.max(0, Math.min(newTime, isTrimmingClip.originalEnd - 0.1));
-                        const newClipStart = Math.min(isTrimmingClip.originalClipStart + startDiff, asset.duration - 0.1);
+                        const newClipStart = Math.min(isTrimmingClip.originalClipStart + startDiff, asset.duration! - 0.1);
                         if(isTrimmingClip.originalClipStart + startDiff < 0) return c;
                         return { ...c, start: newStart, clipStart: newClipStart };
                     } else { // handle === 'end'
                         const newEnd = Math.max(newTime, isTrimmingClip.originalStart + 0.1);
                         const newDuration = newEnd - c.start;
-                        if (c.clipStart + newDuration > asset.duration) return c;
+                        if (c.clipStart + newDuration > asset.duration!) return c;
                         return { ...c, end: newEnd };
                     }
                 }
@@ -638,7 +625,7 @@ const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
         multiple
         accept="video/*,audio/*,image/*"
       />
-      <Header />
+      
       <div className="flex-grow flex flex-col pt-16">
         <main className="flex-grow flex flex-row gap-2 p-2" onMouseMove={handleTimelineMouseMove} onMouseUp={handleTimelineMouseUp} onMouseLeave={handleTimelineMouseUp}>
           {/* Left Panels */}
@@ -708,7 +695,7 @@ const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
                   <CardTitle className="text-base">Program</CardTitle>
                 </CardHeader>
                 <CardContent ref={programMonitorRef} className="p-0 bg-black flex items-center justify-center aspect-video relative overflow-hidden">
-                  <video ref={videoElementRef} className="w-full h-full hidden" />
+                  {/* Video elements will be injected here by syncPlayhead */}
                 </CardContent>
               </Card>
               <Card className="w-1/3">
@@ -787,7 +774,7 @@ const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
                             ))}
                         </div>
                         {/* Playhead */}
-                        <div ref={playheadRef} className="absolute top-0 h-full w-0.5 bg-red-500 z-20" style={{ left: `${currentTime * PIXELS_PER_SECOND * zoom}px` }} />
+                        <div className="absolute top-0 h-full w-0.5 bg-red-500 z-20 pointer-events-none" style={{ left: `${currentTime * PIXELS_PER_SECOND * zoom}px` }} />
 
                         <div className="space-y-2 mt-2">
                           {tracks.map(track => (

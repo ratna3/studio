@@ -36,10 +36,10 @@ export default function RootLayout({
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&family=Space+Grotesk:wght@400;500;700&family=Roboto:wght@400;500;700&family=Open+Sans:wght@400;700&family=Lato:wght@400;700&family=Montserrat:wght@400;700&family=Oswald:wght@400;700&family=Raleway:wght@400;700&family=Poppins:wght@400;700&family=Noto+Sans:wght@400;700&family=Merriweather:wght@400;700&family=Playfair+Display:wght@400;700&family=Lobster&family=Pacifico&family=Caveat&family=Bangers&family=Press+Start+2P&family=Sacramento&family=Special+Elite&family=Abril+Fatface&family=Kaushan+Script&family=Black+Ops+One&family=Garamond:wght@400;700&family=Lora:wght@400;700&family=Dancing+Script:wght@400;700&family=Anton&family=Bebas+Neue&family=Ultra&display=swap" rel="stylesheet" />
       </head>
-      <body className="font-body antialiased animated-gradient-bg">
+      <body className="font-body antialiased">
         <AuthProvider>
            <div className="flex flex-col min-h-screen">
-              <Header />
+            {!isEditorPage && <Header />}
                 <main className="flex-grow flex flex-col">
                   {children}
                 </main>
