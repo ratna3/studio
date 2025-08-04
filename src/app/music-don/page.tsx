@@ -781,7 +781,7 @@ function MusicDonContent() {
     playingSourcesRef.current = newSources;
 
     const updatePlayhead = () => {
-      if (!audioContextRef.current) return;
+      if (!audioContextRef.current || !isPlaying) return;
 
       const newTime = playbackStartOffsetRef.current + (audioContextRef.current.currentTime - playbackStartTimeRef.current);
       if (newTime >= totalDuration) {
@@ -793,22 +793,23 @@ function MusicDonContent() {
       }
     };
     
-    animationFrameRef.current = requestAnimationFrame(updatePlayhead);
-    drawVisualizer();
-  }, [tracks, totalDuration, stopPlayback, drawVisualizer]);
+    if (isPlaying) {
+        animationFrameRef.current = requestAnimationFrame(updatePlayhead);
+        drawVisualizer();
+    }
+  }, [tracks, totalDuration, stopPlayback, drawVisualizer, isPlaying]);
   
+  const handlePlayPause = () => {
+      setIsPlaying(prev => !prev);
+  }
+
   useEffect(() => {
     if (isPlaying) {
       startPlayback(currentTime);
     } else {
       stopPlayback();
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isPlaying]);
-
-  const handlePlayPause = () => {
-      setIsPlaying(prev => !prev);
-  }
+  }, [isPlaying, startPlayback, stopPlayback, currentTime]);
 
   const handleSeek = (newTime: number) => {
     const clampedTime = Math.max(0, Math.min(newTime, totalDuration));
@@ -1156,3 +1157,4 @@ export default function MusicDonPage() {
     </AuthGuard>
   );
 }
+
