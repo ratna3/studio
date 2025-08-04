@@ -748,17 +748,19 @@ const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
               <CardContent className="p-0 flex-grow flex overflow-hidden">
                 <div className="w-48 p-2 space-y-2 border-r overflow-y-auto">
                    {tracks.map(track => (
-                       <div key={track.id} className="h-12 flex items-center gap-2 p-2 bg-muted/50 rounded-md">
-                           <span className="font-bold text-sm truncate">{track.name}</span>
-                           <Button size="icon" variant="ghost" className="w-6 h-6" onClick={() => { setTracks(tracks.map(t => t.id === track.id ? {...t, visible: !t.visible} : t)); recordHistory(); }}>
-                             {track.visible ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4 text-muted-foreground" />}
-                           </Button>
-                            <Button size="icon" variant="ghost" className="w-6 h-6" onClick={() => { setTracks(tracks.map(t => t.id === track.id ? {...t, locked: !t.locked} : t)); recordHistory(); }}>
-                             {track.locked ? <Lock className="w-4 h-4" /> : <Unlock className="w-4 h-4 text-muted-foreground" />}
-                           </Button>
+                       <div key={track.id} className="h-12 flex items-center justify-between gap-2 p-2 bg-muted/50 rounded-md">
+                           <span className="font-bold text-sm truncate flex-grow">{track.name}</span>
+                           <div className="flex flex-shrink-0">
+                               <Button size="icon" variant="ghost" className="w-6 h-6" onClick={() => { setTracks(tracks.map(t => t.id === track.id ? {...t, visible: !t.visible} : t)); recordHistory(); }}>
+                                 {track.visible ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4 text-muted-foreground" />}
+                               </Button>
+                                <Button size="icon" variant="ghost" className="w-6 h-6" onClick={() => { setTracks(tracks.map(t => t.id === track.id ? {...t, locked: !t.locked} : t)); recordHistory(); }}>
+                                 {track.locked ? <Lock className="w-4 h-4" /> : <Unlock className="w-4 h-4 text-muted-foreground" />}
+                               </Button>
+                           </div>
                        </div>
                    ))}
-                   <div className="flex gap-2">
+                   <div className="flex gap-2 pt-2">
                         <Button size="sm" variant="outline" className="w-full" onClick={() => handleAddTrack('video')}><PlusSquare className="w-4 h-4 mr-2"/> Video</Button>
                         <Button size="sm" variant="outline" className="w-full" onClick={() => handleAddTrack('audio')}><PlusSquare className="w-4 h-4 mr-2"/> Audio</Button>
                    </div>
