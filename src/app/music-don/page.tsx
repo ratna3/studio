@@ -27,6 +27,7 @@ import {
   Headphones,
   Undo2,
   Redo2,
+  Filter,
 } from 'lucide-react';
 import {useToast} from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
@@ -74,6 +75,64 @@ const musicalScales = ['Major', 'Minor', 'Dorian', 'Phrygian', 'Lydian', 'Mixoly
 
 const PIXELS_PER_SECOND = 50;
 
+function Knob({ label, value, min, max, onChange, unit = '' }: { label: string, value: number, min: number, max: number, onChange: (value: number) => void, unit?: string }) {
+    const rotation = ((value - min) / (max - min)) * 270 - 135;
+    const [isDragging, setIsDragging] = useState(false);
+    const knobRef = useRef<HTMLDivElement>(null);
+
+    const handleMouseMove = useCallback((e: globalThis.MouseEvent) => {
+        if (isDragging && knobRef.current) {
+            const rect = knobRef.current.getBoundingClientRect();
+            const centerX = rect.left + rect.width / 2;
+            const centerY = rect.top + rect.height / 2;
+            const angle = Math.atan2(e.clientY - centerY, e.clientX - centerX) * (180 / Math.PI) + 180;
+            
+            let newValue;
+            // Map angle (0-360) to value (min-max) over a 270 degree arc
+            if (angle > 45 && angle < 315) {
+              const normalizedAngle = (angle - 45); // now 0-270
+              newValue = (normalizedAngle / 270) * (max - min) + min;
+              onChange(newValue);
+            }
+        }
+    }, [isDragging, min, max, onChange]);
+
+    const handleMouseUp = useCallback(() => {
+        setIsDragging(false);
+    }, []);
+
+    useEffect(() => {
+        if (isDragging) {
+            window.addEventListener('mousemove', handleMouseMove);
+            window.addEventListener('mouseup', handleMouseUp);
+        }
+        return () => {
+            window.removeEventListener('mousemove', handleMouseMove);
+            window.removeEventListener('mouseup', handleMouseUp);
+        };
+    }, [isDragging, handleMouseMove, handleMouseUp]);
+
+
+    return (
+        <div className="flex flex-col items-center gap-2">
+            <Label className="text-xs">{label}</Label>
+            <div 
+                ref={knobRef}
+                onMouseDown={() => setIsDragging(true)}
+                className="w-16 h-16 rounded-full bg-muted border-2 border-border flex items-center justify-center cursor-pointer select-none"
+            >
+                <div className="w-12 h-12 rounded-full bg-background border-2 border-border relative">
+                    <div 
+                        className="absolute top-1/2 left-1/2 w-1 h-4 bg-primary rounded-full transform -translate-x-1/2 -translate-y-1/2 origin-bottom"
+                        style={{ transform: `translateX(-50%) translateY(-50%) rotate(${rotation}deg) translateY(-50%)` }}
+                    />
+                </div>
+            </div>
+            <span className="text-xs font-mono">{value.toFixed(0)}{unit}</span>
+        </div>
+    )
+}
+
 function MusicDonContent() {
   const {toast} = useToast();
   const { uid } = useAuth();
@@ -112,23 +171,22 @@ function MusicDonContent() {
   
   const audioContextRef = useRef<AudioContext | null>(null);
   const masterGainRef = useRef<GainNode | null>(null);
-  const bassFilterRef = useRef<BiquadFilterNode | null>(null);
-  const midFilterRef = useRef<BiquadFilterNode | null>(null);
-  const trebleFilterRef = useRef<BiquadFilterNode | null>(null);
+  const reverbNodeRef = useRef<ConvolverNode | null>(null);
+  const reverbGainRef = useRef<GainNode | null>(null);
+  const lowPassFilterRef = useRef<BiquadFilterNode | null>(null);
+  const highPassFilterRef = useRef<BiquadFilterNode | null>(null);
   
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
 
   const playingSourcesRef = useRef<AudioBufferSourceNode[]>([]);
   const animationFrameRef = useRef<number>();
-  const playbackStartTimeRef = useRef(0);
-  const playbackPauseTimeRef = useRef(0);
   
   const [autotuneKey, setAutotuneKey] = useState('C');
   const [autotuneScale, setAutotuneScale] = useState('Major');
   const [isRenamingTrackId, setIsRenamingTrackId] = useState<number | null>(null);
 
-  const [eq, setEq] = useState({ bass: 0, mid: 0, treble: 0 });
+  const [mastering, setMastering] = useState({ masterGain: 80, lowPass: 20000, highPass: 20, reverb: 0 });
   
   const [history, setHistory] = useState<EditorState[]>([]);
   const [historyIndex, setHistoryIndex] = useState(-1);
@@ -212,30 +270,45 @@ function MusicDonContent() {
     }
   }, [history, historyIndex, restoreState]);
 
-
-  useEffect(() => {
+   const setupAudioContext = useCallback(async () => {
     const context = new (window.AudioContext || (window as any).webkitAudioContext)();
     audioContextRef.current = context;
     masterGainRef.current = context.createGain();
-
-    bassFilterRef.current = context.createBiquadFilter();
-    bassFilterRef.current.type = 'lowshelf';
-    bassFilterRef.current.frequency.value = 250;
-
-    midFilterRef.current = context.createBiquadFilter();
-    midFilterRef.current.type = 'peaking';
-    midFilterRef.current.frequency.value = 1000;
-    midFilterRef.current.Q.value = 1;
-
-    trebleFilterRef.current = context.createBiquadFilter();
-    trebleFilterRef.current.type = 'highshelf';
-    trebleFilterRef.current.frequency.value = 4000;
     
-    masterGainRef.current.connect(bassFilterRef.current);
-    bassFilterRef.current.connect(midFilterRef.current);
-    midFilterRef.current.connect(trebleFilterRef.current);
-    trebleFilterRef.current.connect(context.destination);
+    lowPassFilterRef.current = context.createBiquadFilter();
+    lowPassFilterRef.current.type = 'lowpass';
+    lowPassFilterRef.current.frequency.value = mastering.lowPass;
+
+    highPassFilterRef.current = context.createBiquadFilter();
+    highPassFilterRef.current.type = 'highpass';
+    highPassFilterRef.current.frequency.value = mastering.highPass;
+
+    reverbNodeRef.current = context.createConvolver();
+    reverbGainRef.current = context.createGain();
+    reverbGainRef.current.gain.value = mastering.reverb;
     
+    // Create an impulse response for the reverb
+    const impulseResponse = context.createBuffer(2, context.sampleRate * 2, context.sampleRate);
+    for (let i = 0; i < 2; i++) {
+        const channelData = impulseResponse.getChannelData(i);
+        for (let j = 0; j < impulseResponse.length; j++) {
+            channelData[j] = (Math.random() * 2 - 1) * Math.pow(1 - j / impulseResponse.length, 2);
+        }
+    }
+    reverbNodeRef.current.buffer = impulseResponse;
+
+    masterGainRef.current.connect(lowPassFilterRef.current);
+    lowPassFilterRef.current.connect(highPassFilterRef.current);
+    highPassFilterRef.current.connect(context.destination);
+    highPassFilterRef.current.connect(reverbGainRef.current);
+    reverbGainRef.current.connect(reverbNodeRef.current);
+    reverbNodeRef.current.connect(context.destination);
+    
+  }, [mastering.highPass, mastering.lowPass, mastering.reverb]);
+
+  useEffect(() => {
+    setupAudioContext();
+
     const handleKeyDown = (e: KeyboardEvent) => {
         if((e.key === 'Delete' || e.key === 'Backspace') && selectedClipId) {
             handleDeleteClip(selectedClipId);
@@ -257,7 +330,7 @@ function MusicDonContent() {
     recordHistory();
 
     return () => {
-        context.close();
+        audioContextRef.current?.close();
         if(animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current);
         window.removeEventListener('keydown', handleKeyDown);
         window.removeEventListener('click', handleClick);
@@ -266,11 +339,13 @@ function MusicDonContent() {
   }, []);
 
 
-  const handleEqChange = (band: 'bass' | 'mid' | 'treble', value: number) => {
-    setEq(prev => ({ ...prev, [band]: value }));
-    if (band === 'bass' && bassFilterRef.current) bassFilterRef.current.gain.value = value;
-    else if (band === 'mid' && midFilterRef.current) midFilterRef.current.gain.value = value;
-    else if (band === 'treble' && trebleFilterRef.current) trebleFilterRef.current.gain.value = value;
+  const handleMasteringChange = (param: keyof typeof mastering, value: number) => {
+    setMastering(prev => ({ ...prev, [param]: value }));
+
+    if (param === 'masterGain' && masterGainRef.current) masterGainRef.current.gain.value = value / 100;
+    else if (param === 'lowPass' && lowPassFilterRef.current) lowPassFilterRef.current.frequency.value = value;
+    else if (param === 'highPass' && highPassFilterRef.current) highPassFilterRef.current.frequency.value = value;
+    else if (param === 'reverb' && reverbGainRef.current) reverbGainRef.current.gain.value = value;
   };
 
   const loadAudioToBuffer = async (url: string): Promise<AudioBuffer | undefined> => {
@@ -364,11 +439,15 @@ function MusicDonContent() {
         if (maxDuration === 0) { toast({ variant: "destructive", title: "Project is empty" }); setLoading(false); return; }
 
         const offlineCtx = new OfflineAudioContext(audioContextRef.current.destination.channelCount, Math.ceil(audioContextRef.current.sampleRate * maxDuration), audioContextRef.current.sampleRate);
-        const masterGain = offlineCtx.createGain();
-        const bass = offlineCtx.createBiquadFilter(); bass.type = 'lowshelf'; bass.frequency.value = 250; bass.gain.value = eq.bass;
-        const mid = offlineCtx.createBiquadFilter(); mid.type = 'peaking'; mid.frequency.value = 1000; mid.Q.value = 1; mid.gain.value = eq.mid;
-        const treble = offlineCtx.createBiquadFilter(); treble.type = 'highshelf'; treble.frequency.value = 4000; treble.gain.value = eq.treble;
-        masterGain.connect(bass); bass.connect(mid); mid.connect(treble); treble.connect(offlineCtx.destination);
+        const finalMasterGain = offlineCtx.createGain();
+        finalMasterGain.gain.value = mastering.masterGain / 100;
+        
+        const finalLpf = offlineCtx.createBiquadFilter(); finalLpf.type = 'lowpass'; finalLpf.frequency.value = mastering.lowPass;
+        const finalHpf = offlineCtx.createBiquadFilter(); finalHpf.type = 'highpass'; finalHpf.frequency.value = mastering.highPass;
+        
+        finalMasterGain.connect(finalLpf);
+        finalLpf.connect(finalHpf);
+        finalHpf.connect(offlineCtx.destination);
 
         const soloTrack = tracks.find(t => t.isSolo);
         const tracksToProcess = soloTrack ? [soloTrack] : tracks.filter(t => !t.isMuted);
@@ -376,7 +455,7 @@ function MusicDonContent() {
         tracksToProcess.forEach(track => {
             const trackGainNode = offlineCtx.createGain();
             trackGainNode.gain.value = track.volume / 100;
-            trackGainNode.connect(masterGain);
+            trackGainNode.connect(finalMasterGain);
             track.clips.forEach(clip => {
                 if(clip.buffer) {
                     const source = offlineCtx.createBufferSource();
@@ -590,13 +669,13 @@ function MusicDonContent() {
     });
     
     playingSourcesRef.current = newSources;
-    playbackStartTimeRef.current = context.currentTime;
-    playbackPauseTimeRef.current = currentTime;
+    const playbackStartTime = context.currentTime;
+    const playbackStartOffset = currentTime;
 
     const animate = () => {
       if (!audioContextRef.current) return;
-      const elapsedTime = context.currentTime - playbackStartTimeRef.current;
-      const newCurrentTime = playbackPauseTimeRef.current + elapsedTime;
+      const elapsedTime = context.currentTime - playbackStartTime;
+      const newCurrentTime = playbackStartOffset + elapsedTime;
 
       if (newCurrentTime >= totalDuration) {
           setIsPlaying(false);
@@ -611,9 +690,6 @@ function MusicDonContent() {
   }, [tracks, currentTime, totalDuration, stopPlayback]);
   
   const handlePlayPause = () => {
-    if (audioContextRef.current?.state === 'suspended') {
-        audioContextRef.current.resume();
-    }
     setIsPlaying(prev => !prev);
   }
 
@@ -622,10 +698,8 @@ function MusicDonContent() {
       startPlayback();
     } else {
       stopPlayback();
-      playbackPauseTimeRef.current = currentTime;
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isPlaying]);
+  }, [isPlaying, startPlayback, stopPlayback]);
 
   const handleSeek = (newTime: number) => {
     const wasPlaying = isPlaying;
@@ -633,8 +707,7 @@ function MusicDonContent() {
 
     const clampedTime = Math.max(0, Math.min(newTime, totalDuration));
     setCurrentTime(clampedTime);
-    playbackPauseTimeRef.current = clampedTime;
-
+    
     if(wasPlaying) {
       setTimeout(() => setIsPlaying(true), 0);
     }
@@ -797,16 +870,22 @@ function MusicDonContent() {
               </CardContent>
           </Card>
           <Card className="bg-card/80">
-             <CardHeader><CardTitle className="flex items-center gap-2 text-lg"><SlidersHorizontal/> Master Output</CardTitle></CardHeader>
-            <CardContent className="p-4 flex gap-4 h-48">
-                  <div className="flex-grow flex items-center justify-center">
-                    <p className="text-sm text-muted-foreground">Visualizer removed</p>
-                  </div>
-                  <div className="flex justify-around items-center gap-4">
-                      <div className="flex flex-col items-center gap-2"><Label>Bass</Label><Slider orientation="vertical" value={[eq.bass]} onValueChange={(v) => handleEqChange('bass', v[0])} min={-10} max={10} step={1} className="h-32"/><span className="text-xs font-mono">{eq.bass.toFixed(1)} dB</span></div>
-                      <div className="flex flex-col items-center gap-2"><Label>Mid</Label><Slider orientation="vertical" value={[eq.mid]} onValueChange={(v) => handleEqChange('mid', v[0])} min={-10} max={10} step={1} className="h-32"/><span className="text-xs font-mono">{eq.mid.toFixed(1)} dB</span></div>
-                      <div className="flex flex-col items-center gap-2"><Label>Treble</Label><Slider orientation="vertical" value={[eq.treble]} onValueChange={(v) => handleEqChange('treble', v[0])} min={-10} max={10} step={1} className="h-32"/><span className="text-xs font-mono">{eq.treble.toFixed(1)} dB</span></div>
-                  </div>
+             <CardHeader><CardTitle className="flex items-center gap-2 text-lg"><SlidersHorizontal/> Master Rack</CardTitle></CardHeader>
+             <CardContent className="p-4 flex items-center justify-around">
+                <div className="flex flex-col items-center gap-2">
+                    <Label>Master Gain</Label>
+                    <Slider orientation="vertical" value={[mastering.masterGain]} onValueChange={(v) => handleMasteringChange('masterGain', v[0])} max={100} step={1} className="h-32"/>
+                    <span className="text-xs font-mono">{mastering.masterGain.toFixed(0)}%</span>
+                </div>
+                <div className="flex items-center justify-around gap-4">
+                  <Knob label="HP Filter" value={mastering.highPass} min={20} max={5000} onChange={(v) => handleMasteringChange('highPass', v)} unit="Hz"/>
+                  <Knob label="LP Filter" value={mastering.lowPass} min={200} max={20000} onChange={(v) => handleMasteringChange('lowPass', v)} unit="Hz" />
+                </div>
+                <div className="flex flex-col items-center gap-2">
+                    <Label>Reverb</Label>
+                    <Slider orientation="vertical" value={[mastering.reverb]} onValueChange={(v) => handleMasteringChange('reverb', v[0])} max={1} step={0.01} className="h-32"/>
+                    <span className="text-xs font-mono">{(mastering.reverb * 100).toFixed(0)}%</span>
+                </div>
             </CardContent>
           </Card>
       </div>
