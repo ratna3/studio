@@ -443,11 +443,13 @@ const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
 
 
   useEffect(() => {
+    let animationFrameId: number;
+
     const updateTime = (timestamp: number) => {
         if (!isPlaying) {
             lastTimeRef.current = timestamp;
             return;
-        };
+        }
 
         const delta = (timestamp - lastTimeRef.current) / 1000;
         lastTimeRef.current = timestamp;
@@ -461,8 +463,8 @@ const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
             return newTime;
         });
         
-        animationFrameRef.current = requestAnimationFrame(updateTime);
-    }
+        animationFrameId = requestAnimationFrame(updateTime);
+    };
 
     if (isPlaying) {
         lastTimeRef.current = performance.now();
@@ -470,21 +472,16 @@ const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
         if (videoElement) {
             videoElement.play().catch(e => console.error("Playback error:", e));
         }
-        animationFrameRef.current = requestAnimationFrame(updateTime);
+        animationFrameId = requestAnimationFrame(updateTime);
     } else {
         const videoElement = programMonitorRef.current?.querySelector('video');
         if (videoElement) videoElement.pause();
-        if (animationFrameRef.current) {
-            cancelAnimationFrame(animationFrameRef.current);
-        }
     }
     
     return () => {
-        if (animationFrameRef.current) {
-            cancelAnimationFrame(animationFrameRef.current);
-        }
-    }
-  }, [isPlaying, totalDuration]);
+        cancelAnimationFrame(animationFrameId);
+    };
+}, [isPlaying, totalDuration]);
 
 
   const handleSeek = (event: React.MouseEvent<HTMLDivElement>) => {
@@ -774,7 +771,7 @@ const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
                 <TabsList className="grid w-full grid-cols-3">
                     <TabsTrigger value="media">Media</TabsTrigger>
                     <TabsTrigger value="generate">AI Video</TabsTrigger>
-                    <TabsTrigger value="image">AI Image</TabsTrigger>
+                    <TabsTrigger value="image">AI Image / Stickers</TabsTrigger>
                 </TabsList>
                 <TabsContent value="media" className="flex-grow flex flex-col mt-0">
                     <Card className="flex-grow flex flex-col">
