@@ -680,7 +680,7 @@ function MusicDonContent() {
   }
 
   const drawVisualizer = useCallback(() => {
-    if (!analyserRef.current || !visualizerCanvasRef.current) return;
+    if (!analyserRef.current || !visualizerCanvasRef.current || !isPlaying) return;
     
     const analyser = analyserRef.current;
     const canvas = visualizerCanvasRef.current;
@@ -690,8 +690,6 @@ function MusicDonContent() {
     const bufferLength = analyser.frequencyBinCount;
     const dataArray = new Uint8Array(bufferLength);
 
-    canvasCtx.clearRect(0, 0, canvas.width, canvas.height);
-    
     const draw = () => {
         if (!isPlaying) {
             canvasCtx.clearRect(0, 0, canvas.width, canvas.height);
@@ -734,6 +732,7 @@ function MusicDonContent() {
     playingSourcesRef.current.forEach(source => {
       try {
         source.stop(0);
+        source.disconnect();
       } catch (e) {
         // Ignore errors from stopping already stopped sources
       }
@@ -747,9 +746,8 @@ function MusicDonContent() {
 
   const startPlayback = useCallback((startTime: number) => {
     if (!audioContextRef.current) return;
-    audioContextRef.current.resume();
-
     stopPlayback();
+    audioContextRef.current.resume();
 
     const soloTrack = tracks.find(t => t.isSolo);
     const tracksToPlay = soloTrack ? [soloTrack] : tracks.filter(t => !t.isMuted);
@@ -757,6 +755,7 @@ function MusicDonContent() {
     playbackStartTimeRef.current = audioContextRef.current.currentTime;
     playbackStartOffsetRef.current = startTime;
 
+    const newSources: AudioBufferSourceNode[] = [];
     tracksToPlay.forEach(track => {
       const trackGainNode = audioContextRef.current!.createGain();
       trackGainNode.gain.value = track.volume / 100;
@@ -770,33 +769,33 @@ function MusicDonContent() {
 
           const offset = Math.max(0, startTime - clip.start);
           const when = Math.max(0, clip.start - startTime);
+          const duration = clip.end - (startTime + offset);
 
-          source.start(audioContextRef.current!.currentTime + when, offset);
-          playingSourcesRef.current.push(source);
+          if(duration > 0) {
+             source.start(audioContextRef.current!.currentTime + when, offset, duration);
+             newSources.push(source);
+          }
         }
       });
     });
+    playingSourcesRef.current = newSources;
 
     const updatePlayhead = () => {
-      if (!audioContextRef.current || !isPlaying) return;
+      if (!audioContextRef.current) return;
 
       const newTime = playbackStartOffsetRef.current + (audioContextRef.current.currentTime - playbackStartTimeRef.current);
       if (newTime >= totalDuration) {
         setIsPlaying(false);
         setCurrentTime(0);
-        stopPlayback();
       } else {
         setCurrentTime(newTime);
         animationFrameRef.current = requestAnimationFrame(updatePlayhead);
       }
     };
     
-    if (animationFrameRef.current) {
-      cancelAnimationFrame(animationFrameRef.current);
-    }
     animationFrameRef.current = requestAnimationFrame(updatePlayhead);
     drawVisualizer();
-  }, [tracks, totalDuration, stopPlayback, isPlaying, drawVisualizer]);
+  }, [tracks, totalDuration, stopPlayback, drawVisualizer]);
   
   useEffect(() => {
     if (isPlaying) {
@@ -804,7 +803,6 @@ function MusicDonContent() {
     } else {
       stopPlayback();
     }
-    return () => stopPlayback();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isPlaying]);
 
