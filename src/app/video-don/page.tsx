@@ -41,8 +41,10 @@ import { Label } from '@/components/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { AuthGuard } from '@/components/layout/AuthGuard';
 import { videoGeneration } from '@/ai/flows/video-generation';
+import { imageGeneration } from '@/ai/flows/image-generation';
 import { LoadingSpinner } from '@/components/common/LoadingSpinner';
 import { Textarea } from '@/components/ui/textarea';
+import { Input } from '@/components/ui/input';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -158,6 +160,11 @@ function VideoDonContent() {
 
   const [aiLoading, setAiLoading] = useState(false);
   const [aiPrompt, setAiPrompt] = useState('');
+  
+  const [aiImagePrompt, setAiImagePrompt] = useState('');
+  const [aiStickerPrompt, setAiStickerPrompt] = useState('');
+  const [isImageLoading, setIsImageLoading] = useState(false);
+  const [isStickerLoading, setIsStickerLoading] = useState(false);
 
   const selectedAsset = assets.find(a => a.id === selectedAssetId) || null;
   const selectedClip = tracks.flatMap(t => t.clips).find(c => c.id === selectedClipId) || null;
@@ -417,7 +424,7 @@ const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
         const toEl = createMediaElement(toAsset, toClip, toOpacity);
         
         monitor.appendChild(fromEl);
-        monitor.appendChild(toEl);
+        if (toClip) monitor.appendChild(toEl);
 
     } else {
          const topClip = activeVideoClips[0];
@@ -656,6 +663,44 @@ const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     }
   }
 
+    const handleGenerateImage = async (isSticker: boolean) => {
+    const prompt = isSticker ? aiStickerPrompt : aiImagePrompt;
+    const finalPrompt = isSticker ? `A high-quality, professional, anime style sticker of a ${prompt} with a transparent background` : prompt;
+    
+    if (!prompt) {
+        toast({ variant: 'destructive', title: 'Prompt is empty' });
+        return;
+    }
+    
+    if (isSticker) setIsStickerLoading(true);
+    else setIsImageLoading(true);
+
+    toast({ title: 'Generating AI Image...', description: 'This may take a moment.' });
+    
+    try {
+        const result = await imageGeneration({ prompt: finalPrompt });
+        if (result.media) {
+            const newAsset: Asset = {
+                id: `asset-${Date.now()}-ai-img`,
+                name: `AI: ${prompt.substring(0, 20)}...`,
+                type: 'image',
+                url: result.media,
+                duration: 5, // Default duration for images
+            };
+            setAssets(prev => [...prev, newAsset]);
+            recordHistory();
+            toast({ title: 'AI Image Generated!', description: 'The new image has been added to your media bin.' });
+        }
+    } catch (e: any) {
+        console.error("AI Image Generation Failed", e);
+        toast({ variant: 'destructive', title: 'AI Generation Failed', description: e.message || 'An unknown error occurred.' });
+    } finally {
+        if (isSticker) setIsStickerLoading(false);
+        else setIsImageLoading(false);
+    }
+  };
+
+
   const renderClipProperties = () => {
       if(!selectedClip && !selectedTransitionId) {
           return <div className="p-4 text-sm text-muted-foreground">Select a clip or transition to see its properties.</div>
@@ -714,9 +759,10 @@ const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
           {/* Left Panels */}
           <div className="flex flex-col w-1/4 gap-2">
              <Tabs defaultValue="media" className="flex-grow flex flex-col">
-                <TabsList className="grid w-full grid-cols-2">
+                <TabsList className="grid w-full grid-cols-3">
                     <TabsTrigger value="media">Media</TabsTrigger>
-                    <TabsTrigger value="generate">AI Generate</TabsTrigger>
+                    <TabsTrigger value="generate">AI Video</TabsTrigger>
+                    <TabsTrigger value="image">AI Image</TabsTrigger>
                 </TabsList>
                 <TabsContent value="media" className="flex-grow flex flex-col mt-0">
                     <Card className="flex-grow flex flex-col">
@@ -749,6 +795,36 @@ const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
                             <Button className="w-full mt-2" onClick={handleGenerateVideo} disabled={aiLoading}>
                                 {aiLoading ? <LoadingSpinner/> : 'Generate Video'}
                             </Button>
+                        </CardContent>
+                    </Card>
+                </TabsContent>
+                 <TabsContent value="image" className="flex-grow flex flex-col mt-0">
+                     <Card className="flex-grow flex flex-col">
+                        <CardHeader className="p-2 border-b"><CardTitle className="text-base">AI Image Generation</CardTitle></CardHeader>
+                        <CardContent className="p-4 flex-grow flex flex-col justify-between space-y-4">
+                           <div className="space-y-2">
+                               <Label>Image Prompt</Label>
+                                <Input 
+                                    placeholder="e.g., An astronaut riding a horse"
+                                    value={aiImagePrompt}
+                                    onChange={(e) => setAiImagePrompt(e.target.value)}
+                                />
+                                <Button className="w-full" onClick={() => handleGenerateImage(false)} disabled={isImageLoading}>
+                                    {isImageLoading ? <LoadingSpinner/> : 'Generate Image'}
+                                </Button>
+                           </div>
+                            <Separator />
+                           <div className="space-y-2">
+                               <Label>Sticker Prompt</Label>
+                                <Input 
+                                    placeholder="e.g., a cool anime cat"
+                                    value={aiStickerPrompt}
+                                    onChange={(e) => setAiStickerPrompt(e.target.value)}
+                                />
+                                <Button className="w-full" onClick={() => handleGenerateImage(true)} disabled={isStickerLoading}>
+                                    {isStickerLoading ? <LoadingSpinner/> : 'Generate Sticker'}
+                                </Button>
+                           </div>
                         </CardContent>
                     </Card>
                 </TabsContent>
