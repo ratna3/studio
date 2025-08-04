@@ -680,8 +680,8 @@ function MusicDonContent() {
   }
 
   const drawVisualizer = useCallback(() => {
-    if (!analyserRef.current || !visualizerCanvasRef.current) return;
-    
+    if (!analyserRef.current || !visualizerCanvasRef.current || !isPlaying) return;
+
     const analyser = analyserRef.current;
     const canvas = visualizerCanvasRef.current;
     const canvasCtx = canvas.getContext('2d');
@@ -691,12 +691,8 @@ function MusicDonContent() {
     const dataArray = new Uint8Array(bufferLength);
 
     const draw = () => {
-        if (!isPlaying) {
-            canvasCtx.clearRect(0, 0, canvas.width, canvas.height);
-            return;
-        }
-
-        animationFrameRef.current = requestAnimationFrame(draw);
+        if (!animationFrameRef.current) return; // Stop drawing if playback stopped
+        
         analyser.getByteTimeDomainData(dataArray);
 
         canvasCtx.fillStyle = 'hsl(var(--card))';
@@ -722,15 +718,17 @@ function MusicDonContent() {
 
         canvasCtx.lineTo(canvas.width, canvas.height / 2);
         canvasCtx.stroke();
+        
+        animationFrameRef.current = requestAnimationFrame(draw);
     };
 
     draw();
-
   }, [isPlaying]);
 
   const stopPlayback = useCallback(() => {
     if (animationFrameRef.current) {
         cancelAnimationFrame(animationFrameRef.current);
+        animationFrameRef.current = undefined;
     }
     playingSourcesRef.current.forEach(source => {
       try {
@@ -740,17 +738,18 @@ function MusicDonContent() {
       }
     });
     playingSourcesRef.current = [];
-  }, []);
+    lastPauseTimeRef.current = currentTime;
+  }, [currentTime]);
 
   const startPlayback = useCallback(() => {
-    if (!audioContextRef.current) return;
+    if (!audioContextRef.current || !masterGainRef.current) return;
     
     const context = audioContextRef.current;
     if (context.state === 'suspended') {
       context.resume();
     }
     
-    stopPlayback(); // Stop any previous playback
+    stopPlayback();
 
     const soloTrack = tracks.find(t => t.isSolo);
     const tracksToPlay = soloTrack ? [soloTrack] : tracks.filter(t => !t.isMuted);
@@ -791,6 +790,10 @@ function MusicDonContent() {
         if (newCurrentTime >= totalDuration) {
             setIsPlaying(false);
             setCurrentTime(0);
+            if (animationFrameRef.current) {
+                cancelAnimationFrame(animationFrameRef.current);
+                animationFrameRef.current = undefined;
+            }
             return;
         }
 
@@ -804,8 +807,7 @@ function MusicDonContent() {
   }, [tracks, currentTime, totalDuration, stopPlayback, drawVisualizer]);
   
   const handlePlayPause = () => {
-    const newIsPlaying = !isPlaying;
-    setIsPlaying(newIsPlaying);
+    setIsPlaying(prev => !prev);
   }
 
   useEffect(() => {
@@ -814,17 +816,17 @@ function MusicDonContent() {
     } else {
       stopPlayback();
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isPlaying]);
+  }, [isPlaying, startPlayback, stopPlayback]);
 
   const handleSeek = (newTime: number) => {
     const clampedTime = Math.max(0, Math.min(newTime, totalDuration));
     if (isPlaying) {
-        stopPlayback();
+        setIsPlaying(false);
     }
     setCurrentTime(clampedTime);
+    lastPauseTimeRef.current = clampedTime; // Update pause time on seek
     if(isPlaying) {
-      const timeout = setTimeout(() => startPlayback(), 0);
+      const timeout = setTimeout(() => setIsPlaying(true), 0);
       return () => clearTimeout(timeout);
     }
   };
