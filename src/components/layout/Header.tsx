@@ -62,30 +62,44 @@ export const Header = () => {
     }
 
     const handleMouseMove = (event: MouseEvent) => {
-      if (event.clientY < 80) {
+      if (event.clientY < 80) { // If mouse is in the top 80px
         setIsHeaderVisible(true);
+        if (timeoutRef.current) {
+          clearTimeout(timeoutRef.current);
+        }
+        // Set a timeout to hide the header again if the mouse leaves
+        timeoutRef.current = setTimeout(() => {
+          if (window.scrollY === 0) { // check if not scrolled
+             setIsHeaderVisible(false);
+          }
+        }, 3000); // Hide after 3 seconds of inactivity in the top area
       }
-      
-      if (timeoutRef.current) {
-        clearTimeout(timeoutRef.current);
-      }
-      
-      timeoutRef.current = setTimeout(() => {
-        setIsHeaderVisible(false);
-      }, 4000);
     };
+    
+    const handleMouseLeave = () => {
+       if (timeoutRef.current) {
+          clearTimeout(timeoutRef.current);
+        }
+        timeoutRef.current = setTimeout(() => {
+            setIsHeaderVisible(false);
+        }, 500);
+    }
 
+    window.addEventListener('mousemove', handleMouseMove);
+    document.documentElement.addEventListener('mouseleave', handleMouseLeave);
+
+
+    // Initial hide timer
     timeoutRef.current = setTimeout(() => {
       setIsHeaderVisible(false);
     }, 4000);
-
-    window.addEventListener('mousemove', handleMouseMove);
 
     return () => {
       if (timeoutRef.current) {
         clearTimeout(timeoutRef.current);
       }
       window.removeEventListener('mousemove', handleMouseMove);
+      document.documentElement.removeEventListener('mouseleave', handleMouseLeave);
     };
   }, [isEditorPage]);
 
