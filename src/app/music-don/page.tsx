@@ -113,7 +113,6 @@ function MusicDonContent() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   
   const audioContextRef = useRef<AudioContext | null>(null);
-  const masterGainRef = useRef<GainNode | null>(null);
   
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -121,7 +120,7 @@ function MusicDonContent() {
   const playingSourcesRef = useRef<AudioBufferSourceNode[]>([]);
   
   const playbackStartTimeRef = useRef(0);
-  const playbackStartOffsetRef = useRef(0);
+  const playbackPauseTimeRef = useRef(0);
 
   const [autotuneKey, setAutotuneKey] = useState('C');
   const [autotuneScale, setAutotuneScale] = useState('Major');
@@ -132,6 +131,7 @@ function MusicDonContent() {
   const midFilterRef = useRef<BiquadFilterNode | null>(null);
   const trebleFilterRef = useRef<BiquadFilterNode | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
+  const masterGainRef = useRef<GainNode | null>(null);
   const visualizerCanvasRef = useRef<HTMLCanvasElement | null>(null);
   
   const [history, setHistory] = useState<EditorState[]>([]);
@@ -224,10 +224,10 @@ function MusicDonContent() {
     analyserRef.current = context.createAnalyser();
     analyserRef.current.fftSize = 2048;
 
+    masterGainRef.current.connect(bassFilterRef.current);
     bassFilterRef.current.connect(midFilterRef.current);
     midFilterRef.current.connect(trebleFilterRef.current);
-    trebleFilterRef.current.connect(masterGainRef.current);
-    masterGainRef.current.connect(analyserRef.current);
+    trebleFilterRef.current.connect(analyserRef.current);
     analyserRef.current.connect(context.destination);
     
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -419,10 +419,10 @@ function MusicDonContent() {
         treble.frequency.value = 4000;
         treble.gain.value = eq.treble;
 
+        masterGain.connect(bass);
         bass.connect(mid);
         mid.connect(treble);
-        treble.connect(masterGain);
-        masterGain.connect(offlineCtx.destination);
+        treble.connect(offlineCtx.destination);
 
 
         tracks.forEach(track => {
@@ -430,7 +430,7 @@ function MusicDonContent() {
 
             const trackGainNode = offlineCtx.createGain();
             trackGainNode.gain.value = track.volume / 100;
-            trackGainNode.connect(bass);
+            trackGainNode.connect(masterGain);
 
             track.clips.forEach(clip => {
                 if(clip.buffer) {
@@ -747,23 +747,24 @@ function MusicDonContent() {
   const startPlayback = useCallback((startTime: number) => {
     if (!audioContextRef.current) return;
     stopPlayback();
-    audioContextRef.current.resume();
+    
+    const context = audioContextRef.current;
+    context.resume();
 
     const soloTrack = tracks.find(t => t.isSolo);
     const tracksToPlay = soloTrack ? [soloTrack] : tracks.filter(t => !t.isMuted);
 
-    playbackStartTimeRef.current = audioContextRef.current.currentTime;
-    playbackStartOffsetRef.current = startTime;
-
+    playbackStartTimeRef.current = context.currentTime - startTime;
+    
     const newSources: AudioBufferSourceNode[] = [];
     tracksToPlay.forEach(track => {
-      const trackGainNode = audioContextRef.current!.createGain();
+      const trackGainNode = context.createGain();
       trackGainNode.gain.value = track.volume / 100;
-      trackGainNode.connect(bassFilterRef.current!);
+      trackGainNode.connect(masterGainRef.current!);
 
       track.clips.forEach(clip => {
         if (clip.buffer && clip.end > startTime) {
-          const source = audioContextRef.current!.createBufferSource();
+          const source = context.createBufferSource();
           source.buffer = clip.buffer;
           source.connect(trackGainNode);
 
@@ -772,7 +773,7 @@ function MusicDonContent() {
           const duration = clip.end - (startTime + offset);
 
           if(duration > 0) {
-             source.start(audioContextRef.current!.currentTime + when, offset, duration);
+             source.start(context.currentTime + when, offset, duration);
              newSources.push(source);
           }
         }
@@ -781,9 +782,9 @@ function MusicDonContent() {
     playingSourcesRef.current = newSources;
 
     const updatePlayhead = () => {
-      if (!audioContextRef.current || !isPlaying) return;
+      if (!audioContextRef.current) return;
 
-      const newTime = playbackStartOffsetRef.current + (audioContextRef.current.currentTime - playbackStartTimeRef.current);
+      const newTime = audioContextRef.current.currentTime - playbackStartTimeRef.current;
       if (newTime >= totalDuration) {
         setIsPlaying(false);
         setCurrentTime(0);
@@ -800,16 +801,15 @@ function MusicDonContent() {
   }, [tracks, totalDuration, stopPlayback, drawVisualizer, isPlaying]);
   
   const handlePlayPause = () => {
-      setIsPlaying(prev => !prev);
-  }
+    const newIsPlaying = !isPlaying;
+    setIsPlaying(newIsPlaying);
 
-  useEffect(() => {
-    if (isPlaying) {
-      startPlayback(currentTime);
+    if (newIsPlaying) {
+        startPlayback(currentTime);
     } else {
-      stopPlayback();
+        stopPlayback();
     }
-  }, [isPlaying, startPlayback, stopPlayback, currentTime]);
+  }
 
   const handleSeek = (newTime: number) => {
     const clampedTime = Math.max(0, Math.min(newTime, totalDuration));
@@ -1157,4 +1157,3 @@ export default function MusicDonPage() {
     </AuthGuard>
   );
 }
-
