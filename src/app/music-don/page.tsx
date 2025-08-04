@@ -273,20 +273,23 @@ function MusicDonContent() {
    const setupAudioContext = useCallback(async () => {
     const context = new (window.AudioContext || (window as any).webkitAudioContext)();
     audioContextRef.current = context;
+
+    // Create all the nodes
     masterGainRef.current = context.createGain();
     
-    lowPassFilterRef.current = context.createBiquadFilter();
-    lowPassFilterRef.current.type = 'lowpass';
-    lowPassFilterRef.current.frequency.value = mastering.lowPass;
-
     highPassFilterRef.current = context.createBiquadFilter();
     highPassFilterRef.current.type = 'highpass';
     highPassFilterRef.current.frequency.value = mastering.highPass;
+
+    lowPassFilterRef.current = context.createBiquadFilter();
+    lowPassFilterRef.current.type = 'lowpass';
+    lowPassFilterRef.current.frequency.value = mastering.lowPass;
 
     reverbNodeRef.current = context.createConvolver();
     reverbGainRef.current = context.createGain();
     reverbGainRef.current.gain.value = mastering.reverb;
     
+    // Create a dummy impulse response for the reverb
     const impulseResponse = context.createBuffer(2, context.sampleRate * 2, context.sampleRate);
     for (let i = 0; i < 2; i++) {
         const channelData = impulseResponse.getChannelData(i);
@@ -296,13 +299,14 @@ function MusicDonContent() {
     }
     reverbNodeRef.current.buffer = impulseResponse;
 
-    // Main signal chain (Dry)
-    masterGainRef.current.connect(lowPassFilterRef.current);
-    lowPassFilterRef.current.connect(highPassFilterRef.current);
-    highPassFilterRef.current.connect(context.destination);
+    // --- Correct Audio Routing ---
+    // Dry Signal Path
+    masterGainRef.current.connect(highPassFilterRef.current);
+    highPassFilterRef.current.connect(lowPassFilterRef.current);
+    lowPassFilterRef.current.connect(context.destination);
 
-    // Reverb signal chain (Wet)
-    masterGainRef.current.connect(reverbGainRef.current);
+    // Wet (Reverb) Signal Path
+    lowPassFilterRef.current.connect(reverbGainRef.current);
     reverbGainRef.current.connect(reverbNodeRef.current);
     reverbNodeRef.current.connect(context.destination);
     
