@@ -287,7 +287,6 @@ function MusicDonContent() {
     reverbGainRef.current = context.createGain();
     reverbGainRef.current.gain.value = mastering.reverb;
     
-    // Create an impulse response for the reverb
     const impulseResponse = context.createBuffer(2, context.sampleRate * 2, context.sampleRate);
     for (let i = 0; i < 2; i++) {
         const channelData = impulseResponse.getChannelData(i);
@@ -297,10 +296,13 @@ function MusicDonContent() {
     }
     reverbNodeRef.current.buffer = impulseResponse;
 
+    // Main signal chain (Dry)
     masterGainRef.current.connect(lowPassFilterRef.current);
     lowPassFilterRef.current.connect(highPassFilterRef.current);
     highPassFilterRef.current.connect(context.destination);
-    highPassFilterRef.current.connect(reverbGainRef.current);
+
+    // Reverb signal chain (Wet)
+    masterGainRef.current.connect(reverbGainRef.current);
     reverbGainRef.current.connect(reverbNodeRef.current);
     reverbNodeRef.current.connect(context.destination);
     
