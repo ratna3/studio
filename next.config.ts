@@ -25,9 +25,6 @@ const nextConfig: NextConfig = {
       },
     ],
   },
-  experimental: {
-    allowedDevOrigins: ["https://*.cloudworkstations.dev"],
-  },
   webpack: (config, { isServer }) => {
     // This is to support the 'wav' package which has some node-specific dependencies.
     if (!isServer) {
