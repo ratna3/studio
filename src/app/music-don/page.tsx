@@ -37,6 +37,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { autotuneClip } from '@/ai/flows/autotune';
 import { AuthGuard } from '@/components/layout/AuthGuard';
 import { useAuth } from '@/hooks/useAuth';
+import { AudioVisualizer } from 'react-audio-voice-recorder';
 
 interface Clip {
   id: string;
@@ -115,7 +116,6 @@ function MusicDonContent() {
   const bassFilterRef = useRef<BiquadFilterNode | null>(null);
   const midFilterRef = useRef<BiquadFilterNode | null>(null);
   const trebleFilterRef = useRef<BiquadFilterNode | null>(null);
-  const analyserRef = useRef<AnalyserNode | null>(null);
   
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -125,13 +125,14 @@ function MusicDonContent() {
   const playbackStartTimeRef = useRef(0);
   const playbackPauseTimeRef = useRef(0);
   
+  const [mediaStream, setMediaStream] = useState<MediaStream | null>(null);
+  const mediaRecorderForVizRef = useRef<MediaRecorder | null>(null);
 
   const [autotuneKey, setAutotuneKey] = useState('C');
   const [autotuneScale, setAutotuneScale] = useState('Major');
   const [isRenamingTrackId, setIsRenamingTrackId] = useState<number | null>(null);
 
   const [eq, setEq] = useState({ bass: 0, mid: 0, treble: 0 });
-  const visualizerCanvasRef = useRef<HTMLCanvasElement | null>(null);
   
   const [history, setHistory] = useState<EditorState[]>([]);
   const [historyIndex, setHistoryIndex] = useState(-1);
@@ -196,7 +197,6 @@ function MusicDonContent() {
     _setTracks(() => tracksWithBuffers);
     _setTotalDuration(() => state.totalDuration);
     
-    // Defer resetting the flag to allow React to process state updates.
     setTimeout(() => { isRestoringHistory.current = false; }, 0);
   }, [isPlaying, tracks]);
 
@@ -235,14 +235,14 @@ function MusicDonContent() {
     trebleFilterRef.current.type = 'highshelf';
     trebleFilterRef.current.frequency.value = 4000;
     
-    analyserRef.current = context.createAnalyser();
-    analyserRef.current.fftSize = 2048;
-
+    const destinationNode = context.createMediaStreamDestination();
+    setMediaStream(destinationNode.stream);
+    
     masterGainRef.current.connect(bassFilterRef.current);
     bassFilterRef.current.connect(midFilterRef.current);
     midFilterRef.current.connect(trebleFilterRef.current);
-    trebleFilterRef.current.connect(analyserRef.current);
-    analyserRef.current.connect(context.destination);
+    trebleFilterRef.current.connect(destinationNode);
+    trebleFilterRef.current.connect(context.destination);
     
     const handleKeyDown = (e: KeyboardEvent) => {
         if((e.key === 'Delete' || e.key === 'Backspace') && selectedClipId) {
@@ -272,6 +272,12 @@ function MusicDonContent() {
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    if (mediaStream) {
+        mediaRecorderForVizRef.current = new MediaRecorder(mediaStream);
+    }
+  }, [mediaStream]);
 
 
   const handleEqChange = (band: 'bass' | 'mid' | 'treble', value: number) => {
@@ -549,53 +555,6 @@ function MusicDonContent() {
       setIsRenamingTrackId(null);
   }
 
-  const drawVisualizer = useCallback(() => {
-    if (!analyserRef.current || !visualizerCanvasRef.current) return;
-    const analyser = analyserRef.current;
-    const canvas = visualizerCanvasRef.current;
-    const canvasCtx = canvas.getContext('2d');
-    if (!canvasCtx) return;
-    
-    const bufferLength = analyser.frequencyBinCount;
-    const dataArray = new Uint8Array(bufferLength);
-
-    const draw = () => {
-        if (!isPlaying && animationFrameRef.current) {
-            cancelAnimationFrame(animationFrameRef.current);
-            animationFrameRef.current = undefined;
-            return;
-        }
-
-        analyser.getByteTimeDomainData(dataArray);
-        canvasCtx.fillStyle = 'hsl(var(--card))';
-        canvasCtx.fillRect(0, 0, canvas.width, canvas.height);
-        canvasCtx.lineWidth = 2;
-        canvasCtx.strokeStyle = 'hsl(var(--primary))';
-        canvasCtx.beginPath();
-        const sliceWidth = canvas.width * 1.0 / bufferLength;
-        let x = 0;
-        for (let i = 0; i < bufferLength; i++) {
-            const v = dataArray[i] / 128.0;
-            const y = v * canvas.height / 2;
-            if (i === 0) canvasCtx.moveTo(x, y);
-            else canvasCtx.lineTo(x, y);
-            x += sliceWidth;
-        }
-        canvasCtx.lineTo(canvas.width, canvas.height / 2);
-        canvasCtx.stroke();
-        animationFrameRef.current = requestAnimationFrame(draw);
-    };
-
-    if (isPlaying) {
-      draw();
-    } else {
-       if (animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current);
-       animationFrameRef.current = undefined;
-       canvasCtx.fillStyle = 'hsl(var(--card))';
-       canvasCtx.fillRect(0, 0, canvas.width, canvas.height);
-    }
-  }, [isPlaying]);
-
   const stopPlayback = useCallback(() => {
     playingSourcesRef.current.forEach(source => {
         try { source.stop(0); } catch (e) {}
@@ -637,7 +596,7 @@ function MusicDonContent() {
                 const duration = clip.end - clip.start - offset;
 
                 if (duration > 0) {
-                    source.start(0, offset);
+                    source.start(context.currentTime, offset);
                     newSources.push(source);
                 }
             }
@@ -663,8 +622,7 @@ function MusicDonContent() {
     };
     
     animationFrameRef.current = requestAnimationFrame(animate);
-    drawVisualizer();
-  }, [tracks, currentTime, totalDuration, stopPlayback, drawVisualizer]);
+  }, [tracks, currentTime, totalDuration, stopPlayback]);
   
   const handlePlayPause = () => {
     if (audioContextRef.current?.state === 'suspended') {
@@ -676,11 +634,16 @@ function MusicDonContent() {
   useEffect(() => {
     if (isPlaying) {
       startPlayback();
+      if(mediaRecorderForVizRef.current?.state === 'inactive') {
+        mediaRecorderForVizRef.current.start();
+      }
     } else {
       stopPlayback();
+      if(mediaRecorderForVizRef.current?.state === 'recording') {
+        mediaRecorderForVizRef.current.stop();
+      }
       playbackPauseTimeRef.current = currentTime;
     }
-    drawVisualizer();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isPlaying]);
 
@@ -856,7 +819,16 @@ function MusicDonContent() {
           <Card className="bg-card/80">
              <CardHeader><CardTitle className="flex items-center gap-2 text-lg"><SlidersHorizontal/> Master Output</CardTitle></CardHeader>
             <CardContent className="p-4 flex gap-4 h-48">
-                  <div className="flex-grow"><canvas ref={visualizerCanvasRef} className="w-full h-full bg-card rounded-md"></canvas></div>
+                  <div className="flex-grow flex items-center justify-center">
+                    {mediaRecorderForVizRef.current && (
+                        <AudioVisualizer
+                            mediaRecorder={mediaRecorderForVizRef.current}
+                            barColor="hsl(var(--primary))"
+                            width={500}
+                            height={120}
+                        />
+                    )}
+                  </div>
                   <div className="flex justify-around items-center gap-4">
                       <div className="flex flex-col items-center gap-2"><Label>Bass</Label><Slider orientation="vertical" value={[eq.bass]} onValueChange={(v) => handleEqChange('bass', v[0])} min={-10} max={10} step={1} className="h-32"/><span className="text-xs font-mono">{eq.bass.toFixed(1)} dB</span></div>
                       <div className="flex flex-col items-center gap-2"><Label>Mid</Label><Slider orientation="vertical" value={[eq.mid]} onValueChange={(v) => handleEqChange('mid', v[0])} min={-10} max={10} step={1} className="h-32"/><span className="text-xs font-mono">{eq.mid.toFixed(1)} dB</span></div>
