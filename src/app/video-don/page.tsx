@@ -146,6 +146,8 @@ function VideoDonContent() {
   const programMonitorRef = useRef<HTMLDivElement>(null);
   const timelineContainerRef = useRef<HTMLDivElement>(null);
   const animationFrameRef = useRef<number>();
+  const lastTimeRef = useRef<number>(0);
+
 
   const [isMovingClip, setIsMovingClip] = useState<{ clipId: string; startX: number; originalStart: number, trackId: string } | null>(null);
   const [isTrimmingClip, setIsTrimmingClip] = useState<{ clipId: string; handle: 'start' | 'end'; originalStart: number; originalEnd: number; originalClipStart: number; } | null>(null);
@@ -351,37 +353,10 @@ const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
       </Card>
     );
   };
-
-  const updatePlaybackTime = useCallback(() => {
-    if (isPlaying) {
-        setCurrentTime(prev => {
-            const newTime = prev + 1/60; // Assumes 60fps for smooth update
-            if (newTime >= totalDuration) {
-                setIsPlaying(false);
-                return 0;
-            }
-            return newTime;
-        });
-        animationFrameRef.current = requestAnimationFrame(updatePlaybackTime);
-    }
-  }, [isPlaying, totalDuration]);
-
-    const handlePlayPause = useCallback(() => {
-        setIsPlaying(prev => !prev);
-    }, []);
-
-    useEffect(() => {
-        if(isPlaying) {
-            animationFrameRef.current = requestAnimationFrame(updatePlaybackTime);
-        } else {
-            if(animationFrameRef.current) {
-                cancelAnimationFrame(animationFrameRef.current);
-            }
-        }
-        return () => {
-            if(animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current);
-        }
-    }, [isPlaying, updatePlaybackTime]);
+  
+  const handlePlayPause = useCallback(() => {
+    setIsPlaying(prev => !prev);
+  }, []);
 
   const syncPlayhead = useCallback(() => {
     const monitor = programMonitorRef.current;
@@ -406,29 +381,28 @@ const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
         return fromClip && currentTime >= fromClip.end - t.duration && currentTime < fromClip.end;
     });
 
+    const createMediaElement = (asset: Asset, clip: TimelineClip, opacity: number) => {
+        const el = document.createElement(asset.type === 'image' ? 'img' : 'video') as HTMLImageElement | HTMLVideoElement;
+        el.src = asset.url;
+        el.style.position = 'absolute';
+        el.style.width = '100%';
+        el.style.height = '100%';
+        el.style.objectFit = 'contain';
+        el.style.opacity = `${opacity * (clip.properties.opacity / 100)}`;
+        el.style.transform = `scale(${clip.properties.scale})`;
+        if ('currentTime' in el) {
+            (el as HTMLVideoElement).currentTime = clip.clipStart + (currentTime - clip.start);
+            (el as HTMLVideoElement).muted = true; // Mute video elements in preview
+        }
+        return el;
+    };
+
     if (activeTransition) {
         const fromClip = tracks.flatMap(tr => tr.clips).find(c => c.id === activeTransition.fromClipId)!;
         const toClip = tracks.flatMap(tr => tr.clips).find(c => c.id === activeTransition.toClipId)!;
         const fromAsset = assets.find(a => a.id === fromClip.assetId)!;
         const toAsset = assets.find(a => a.id === toClip.assetId)!;
         const progress = (currentTime - (fromClip.end - activeTransition.duration)) / activeTransition.duration;
-
-        const createMediaElement = (asset: Asset, clip: TimelineClip, opacity: number) => {
-            const el = document.createElement(asset.type === 'image' ? 'img' : 'video') as HTMLImageElement | HTMLVideoElement;
-            el.src = asset.url;
-            el.style.position = 'absolute';
-            el.style.width = '100%';
-            el.style.height = '100%';
-            el.style.objectFit = 'contain';
-            el.style.opacity = `${opacity * (clip.properties.opacity / 100)}`;
-            el.style.transform = `scale(${clip.properties.scale})`;
-            if ('currentTime' in el) {
-                (el as HTMLVideoElement).currentTime = clip.clipStart + (currentTime - clip.start);
-                (el as HTMLVideoElement).muted = true; // Mute video elements in preview
-                if (isPlaying) (el as HTMLVideoElement).play().catch(() => {});
-            }
-            return el;
-        };
 
         let fromOpacity = 1, toOpacity = 0;
         if (activeTransition.type === 'cross-fade') {
@@ -450,26 +424,60 @@ const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
          const asset = assets.find(a => a.id === topClip.assetId);
          if (!asset) return;
          
-         const el = document.createElement(asset.type === 'image' ? 'img' : 'video') as HTMLImageElement | HTMLVideoElement;
-         el.src = asset.url;
-         el.style.width = '100%';
-         el.style.height = '100%';
-         el.style.objectFit = 'contain';
-         el.style.opacity = `${topClip.properties.opacity / 100}`;
-         el.style.transform = `scale(${topClip.properties.scale})`;
-         
-         if ('currentTime' in el) {
-            (el as HTMLVideoElement).currentTime = topClip.clipStart + (currentTime - topClip.start);
-            (el as HTMLVideoElement).muted = true;
-            if (isPlaying) (el as HTMLVideoElement).play().catch(() => {});
-         }
+         const el = createMediaElement(asset, topClip, 1);
          monitor.appendChild(el);
     }
-  }, [assets, tracks, transitions, currentTime, isPlaying]);
+  }, [assets, tracks, transitions, currentTime]);
 
   useEffect(() => {
     syncPlayhead();
-  }, [currentTime, syncPlayhead, assets, tracks, transitions, isPlaying]);
+  }, [currentTime, syncPlayhead]);
+
+
+  useEffect(() => {
+    const updateTime = (timestamp: number) => {
+        if (!isPlaying) {
+            lastTimeRef.current = timestamp;
+            return;
+        };
+
+        const delta = (timestamp - lastTimeRef.current) / 1000;
+        lastTimeRef.current = timestamp;
+
+        setCurrentTime(prev => {
+            const newTime = prev + delta;
+            if (newTime >= totalDuration) {
+                setIsPlaying(false);
+                return 0;
+            }
+            return newTime;
+        });
+        
+        animationFrameRef.current = requestAnimationFrame(updateTime);
+    }
+
+    if (isPlaying) {
+        lastTimeRef.current = performance.now();
+        const videoElement = programMonitorRef.current?.querySelector('video');
+        if (videoElement) {
+            videoElement.play().catch(e => console.error("Playback error:", e));
+        }
+        animationFrameRef.current = requestAnimationFrame(updateTime);
+    } else {
+        const videoElement = programMonitorRef.current?.querySelector('video');
+        if (videoElement) videoElement.pause();
+        if (animationFrameRef.current) {
+            cancelAnimationFrame(animationFrameRef.current);
+        }
+    }
+    
+    return () => {
+        if (animationFrameRef.current) {
+            cancelAnimationFrame(animationFrameRef.current);
+        }
+    }
+  }, [isPlaying, totalDuration]);
+
 
   const handleSeek = (event: React.MouseEvent<HTMLDivElement>) => {
     if (!timelineContainerRef.current) return;
@@ -772,12 +780,14 @@ const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
           <div className="flex flex-col w-3/4 gap-2">
              <div className="flex-grow flex flex-row gap-2">
                 <div className={cn("w-2/3 flex flex-col gap-2")}>
-                    <div ref={programMonitorRef} className={cn("p-0 bg-black flex items-center justify-center relative overflow-hidden flex-grow",
+                    <div className={cn("p-0 bg-black flex items-center justify-center relative overflow-hidden flex-grow",
                       aspectRatio === '16:9' && 'aspect-video',
                       aspectRatio === '9:16' && 'aspect-[9/16] max-h-full mx-auto',
                       aspectRatio === '1:1' && 'aspect-square max-h-full mx-auto'
                     )}>
-                    {/* Video elements will be injected here by syncPlayhead */}
+                      <div ref={programMonitorRef} className="w-full h-full">
+                        {/* Video elements will be injected here by syncPlayhead */}
+                      </div>
                     </div>
                     {/* Toolbar */}
                     <div className="flex-shrink-0 h-12 bg-card border rounded-md p-2 flex items-center justify-between">
