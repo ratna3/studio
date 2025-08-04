@@ -37,7 +37,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { autotuneClip } from '@/ai/flows/autotune';
 import { AuthGuard } from '@/components/layout/AuthGuard';
 import { useAuth } from '@/hooks/useAuth';
-import { AudioVisualizer } from 'react-audio-voice-recorder';
+import { AudioVisualizer } from '@/components/common/AudioVisualizer';
 
 interface Clip {
   id: string;
@@ -116,6 +116,7 @@ function MusicDonContent() {
   const bassFilterRef = useRef<BiquadFilterNode | null>(null);
   const midFilterRef = useRef<BiquadFilterNode | null>(null);
   const trebleFilterRef = useRef<BiquadFilterNode | null>(null);
+  const analyserRef = useRef<AnalyserNode | null>(null);
   
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -125,9 +126,6 @@ function MusicDonContent() {
   const playbackStartTimeRef = useRef(0);
   const playbackPauseTimeRef = useRef(0);
   
-  const [mediaStream, setMediaStream] = useState<MediaStream | null>(null);
-  const mediaRecorderForVizRef = useRef<MediaRecorder | null>(null);
-
   const [autotuneKey, setAutotuneKey] = useState('C');
   const [autotuneScale, setAutotuneScale] = useState('Major');
   const [isRenamingTrackId, setIsRenamingTrackId] = useState<number | null>(null);
@@ -235,14 +233,14 @@ function MusicDonContent() {
     trebleFilterRef.current.type = 'highshelf';
     trebleFilterRef.current.frequency.value = 4000;
     
-    const destinationNode = context.createMediaStreamDestination();
-    setMediaStream(destinationNode.stream);
-    
+    analyserRef.current = context.createAnalyser();
+    analyserRef.current.fftSize = 256;
+
     masterGainRef.current.connect(bassFilterRef.current);
     bassFilterRef.current.connect(midFilterRef.current);
     midFilterRef.current.connect(trebleFilterRef.current);
-    trebleFilterRef.current.connect(destinationNode);
-    trebleFilterRef.current.connect(context.destination);
+    trebleFilterRef.current.connect(analyserRef.current);
+    analyserRef.current.connect(context.destination);
     
     const handleKeyDown = (e: KeyboardEvent) => {
         if((e.key === 'Delete' || e.key === 'Backspace') && selectedClipId) {
@@ -272,12 +270,6 @@ function MusicDonContent() {
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  useEffect(() => {
-    if (mediaStream) {
-        mediaRecorderForVizRef.current = new MediaRecorder(mediaStream);
-    }
-  }, [mediaStream]);
 
 
   const handleEqChange = (band: 'bass' | 'mid' | 'treble', value: number) => {
@@ -634,14 +626,8 @@ function MusicDonContent() {
   useEffect(() => {
     if (isPlaying) {
       startPlayback();
-      if(mediaRecorderForVizRef.current?.state === 'inactive') {
-        mediaRecorderForVizRef.current.start();
-      }
     } else {
       stopPlayback();
-      if(mediaRecorderForVizRef.current?.state === 'recording') {
-        mediaRecorderForVizRef.current.stop();
-      }
       playbackPauseTimeRef.current = currentTime;
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -820,9 +806,9 @@ function MusicDonContent() {
              <CardHeader><CardTitle className="flex items-center gap-2 text-lg"><SlidersHorizontal/> Master Output</CardTitle></CardHeader>
             <CardContent className="p-4 flex gap-4 h-48">
                   <div className="flex-grow flex items-center justify-center">
-                    {mediaRecorderForVizRef.current && (
+                    {analyserRef.current && (
                         <AudioVisualizer
-                            mediaRecorder={mediaRecorderForVizRef.current}
+                            analyser={analyserRef.current}
                             barColor="hsl(var(--primary))"
                             width={500}
                             height={120}
