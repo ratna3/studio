@@ -29,6 +29,10 @@ import {
   Undo2,
   Redo2,
   Wand2,
+  Square,
+  RectangleHorizontal,
+  RectangleVertical,
+  ChevronDown,
 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
@@ -39,6 +43,16 @@ import { AuthGuard } from '@/components/layout/AuthGuard';
 import { videoGeneration } from '@/ai/flows/video-generation';
 import { LoadingSpinner } from '@/components/common/LoadingSpinner';
 import { Textarea } from '@/components/ui/textarea';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+
 
 // --- Types ---
 
@@ -106,6 +120,12 @@ const availableTransitions: {type: TransitionType, name: string}[] = [
     { type: 'fade-to-black', name: 'Fade to Black' },
 ];
 
+const aspectRatios = {
+    '16:9': { name: 'Widescreen (16:9)', icon: RectangleHorizontal },
+    '9:16': { name: 'Vertical (9:16)', icon: RectangleVertical },
+    '1:1': { name: 'Square (1:1)', icon: Square },
+};
+
 function VideoDonContent() {
   const [assets, setAssets] = useState<Asset[]>([]);
   const [tracks, setTracks] = useState<TimelineTrack[]>(INITIAL_TRACKS);
@@ -118,6 +138,8 @@ function VideoDonContent() {
   const [zoom, setZoom] = useState(1);
   const [isPlaying, setIsPlaying] = useState(false);
   const [activeTool, setActiveTool] = useState<'hand' | 'razor'>('hand');
+  const [aspectRatio, setAspectRatio] = useState<keyof typeof aspectRatios>('16:9');
+
 
   const { toast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -677,9 +699,8 @@ const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
           {/* Left Panels */}
           <div className="flex flex-col w-1/4 gap-2">
              <Tabs defaultValue="media" className="flex-grow flex flex-col">
-                <TabsList className="grid w-full grid-cols-3">
+                <TabsList className="grid w-full grid-cols-2">
                     <TabsTrigger value="media">Media</TabsTrigger>
-                    <TabsTrigger value="transitions">Transitions</TabsTrigger>
                     <TabsTrigger value="generate">AI Generate</TabsTrigger>
                 </TabsList>
                 <TabsContent value="media" className="flex-grow flex flex-col mt-0">
@@ -692,21 +713,6 @@ const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
                         </CardHeader>
                         <CardContent className="p-2 flex-grow overflow-y-auto space-y-1">
                             {assets.length > 0 ? assets.map(renderAsset) : <p className="text-sm text-muted-foreground p-4 text-center">Import media to get started.</p>}
-                        </CardContent>
-                    </Card>
-                </TabsContent>
-                <TabsContent value="transitions" className="flex-grow flex flex-col mt-0">
-                     <Card className="flex-grow flex flex-col">
-                        <CardHeader className="p-2 border-b"><CardTitle className="text-base">Transitions</CardTitle></CardHeader>
-                        <CardContent className="p-2 flex-grow overflow-y-auto space-y-1">
-                            {availableTransitions.map(t => (
-                                <Card key={t.type} className="p-2 cursor-pointer hover:bg-muted" onDoubleClick={() => handleAddTransition(t.type)}>
-                                    <div className="flex items-center gap-2">
-                                        <Wand2 className="w-6 h-6 text-primary"/>
-                                        <p className="text-sm font-medium truncate">{t.name}</p>
-                                    </div>
-                                </Card>
-                            ))}
                         </CardContent>
                     </Card>
                 </TabsContent>
@@ -752,15 +758,81 @@ const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
 
           {/* Right Panels */}
           <div className="flex flex-col w-3/4 gap-2">
-            <div className="flex-grow flex flex-row gap-2">
-              <Card className="w-2/3">
-                <CardHeader className="p-2 border-b">
-                  <CardTitle className="text-base">Program</CardTitle>
-                </CardHeader>
-                <CardContent ref={programMonitorRef} className="p-0 bg-black flex items-center justify-center aspect-video relative overflow-hidden">
-                  {/* Video elements will be injected here by syncPlayhead */}
-                </CardContent>
-              </Card>
+             <div className="flex-grow flex flex-row gap-2">
+                <div className={cn("w-2/3 flex flex-col gap-2")}>
+                    <div ref={programMonitorRef} className={cn("p-0 bg-black flex items-center justify-center relative overflow-hidden flex-grow",
+                      aspectRatio === '16:9' && 'aspect-video',
+                      aspectRatio === '9:16' && 'aspect-[9/16] max-h-full mx-auto',
+                      aspectRatio === '1:1' && 'aspect-square max-h-full mx-auto'
+                    )}>
+                    {/* Video elements will be injected here by syncPlayhead */}
+                    </div>
+                    {/* Toolbar */}
+                    <div className="flex-shrink-0 h-12 bg-card border rounded-md p-2 flex items-center justify-between">
+                        <div className="flex items-center gap-1">
+                          <Button size="icon" variant="ghost" className="w-8 h-8" onClick={handlePlayPause}>
+                            {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
+                          </Button>
+                          <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                  <Button variant="ghost" className="h-8">Edits <ChevronDown className="w-4 h-4 ml-2"/></Button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent>
+                                  <DropdownMenuItem onClick={() => setActiveTool('hand')}><Hand className="mr-2"/> Move Tool</DropdownMenuItem>
+                                  <DropdownMenuItem onClick={() => setActiveTool('razor')}><Scissors className="mr-2"/> Razor Tool</DropdownMenuItem>
+                                  <DropdownMenuSeparator/>
+                                  <DropdownMenuItem onClick={handleUndo} disabled={historyIndex <= 0}><Undo2 className="mr-2"/> Undo</DropdownMenuItem>
+                                  <DropdownMenuItem onClick={handleRedo} disabled={historyIndex >= history.length - 1}><Redo2 className="mr-2"/> Redo</DropdownMenuItem>
+                              </DropdownMenuContent>
+                          </DropdownMenu>
+                          <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                  <Button variant="ghost" className="h-8">Transitions <ChevronDown className="w-4 h-4 ml-2"/></Button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent>
+                                  {availableTransitions.map(t => (
+                                      <DropdownMenuItem key={t.type} onClick={() => handleAddTransition(t.type)}>
+                                          <Wand2 className="mr-2"/> {t.name}
+                                      </DropdownMenuItem>
+                                  ))}
+                              </DropdownMenuContent>
+                          </DropdownMenu>
+                          <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                  <Button variant="ghost" className="h-8" disabled>Effects <ChevronDown className="w-4 h-4 ml-2"/></Button>
+                              </DropdownMenuTrigger>
+                          </DropdownMenu>
+                        </div>
+
+                         <div className="flex items-center gap-1">
+                             <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                    <Button variant="ghost" className="h-8">
+                                        {React.createElement(aspectRatios[aspectRatio].icon, {className: "w-4 h-4 mr-2"})}
+                                        {aspectRatios[aspectRatio].name}
+                                        <ChevronDown className="w-4 h-4 ml-2"/>
+                                    </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent>
+                                    <DropdownMenuRadioGroup value={aspectRatio} onValueChange={(v) => setAspectRatio(v as keyof typeof aspectRatios)}>
+                                        {Object.entries(aspectRatios).map(([key, value]) => (
+                                            <DropdownMenuRadioItem key={key} value={key}>
+                                                {React.createElement(value.icon, {className: "w-4 h-4 mr-2"})}
+                                                {value.name}
+                                            </DropdownMenuRadioItem>
+                                        ))}
+                                    </DropdownMenuRadioGroup>
+                                </DropdownMenuContent>
+                            </DropdownMenu>
+                             <Button size="icon" variant="ghost" className="w-8 h-8" onClick={() => setZoom(z => Math.min(z * 1.2, 5))}>
+                                <ZoomIn className="w-4 h-4" />
+                            </Button>
+                            <Button size="icon" variant="ghost" className="w-8 h-8" onClick={() => setZoom(z => Math.max(z / 1.2, 0.2))}>
+                                <ZoomOut className="w-4 h-4" />
+                            </Button>
+                         </div>
+                    </div>
+                </div>
               <Card className="w-1/3">
                  <Tabs defaultValue="properties" className="h-full flex flex-col">
                     <TabsList className="grid w-full grid-cols-2">
@@ -779,40 +851,11 @@ const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
             
             {/* Timeline */}
             <Card className="h-2/5 flex flex-col">
-              <CardHeader className="p-2 border-b flex flex-row items-center justify-between">
-                <div className="flex items-center gap-2">
-                   <Button size="icon" variant="ghost" className="w-8 h-8" onClick={handleUndo} disabled={historyIndex <= 0}><Undo2 className="w-4 h-4" /></Button>
-                   <Button size="icon" variant="ghost" className="w-8 h-8" onClick={handleRedo} disabled={historyIndex >= history.length - 1}><Redo2 className="w-4 h-4" /></Button>
-                  <Button size="icon" variant="ghost" className="w-8 h-8" onClick={handlePlayPause}>
-                    {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
-                  </Button>
-                  <Button size="icon" variant={activeTool === 'razor' ? 'secondary' : 'ghost'} className="w-8 h-8" onClick={() => setActiveTool('razor')}>
-                    <Scissors className="w-4 h-4" />
-                  </Button>
-                   <Button size="icon" variant={activeTool === 'hand' ? 'secondary' : 'ghost'} className="w-8 h-8" onClick={() => setActiveTool('hand')}>
-                    <Hand className="w-4 h-4" />
-                  </Button>
-                </div>
-                <div>
-                   <span className="text-sm font-mono tabular-nums">{new Date(currentTime * 1000).toISOString().substr(11, 8)}</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Button size="icon" variant="ghost" className="w-8 h-8" onClick={() => setZoom(z => Math.min(z * 1.2, 5))}>
-                    <ZoomIn className="w-4 h-4" />
-                  </Button>
-                   <Button size="icon" variant="ghost" className="w-8 h-8" onClick={() => setZoom(z => Math.max(z / 1.2, 0.2))}>
-                    <ZoomOut className="w-4 h-4" />
-                  </Button>
-                  <Button size="icon" variant="ghost" className="w-8 h-8" disabled>
-                    <Download className="w-4 h-4" />
-                  </Button>
-                </div>
-              </CardHeader>
               <CardContent className="p-0 flex-grow flex overflow-hidden">
                 <div className="w-48 p-2 space-y-2 border-r overflow-y-auto">
                    {tracks.map(track => (
                        <div key={track.id} className="h-12 flex items-center justify-between gap-2 p-2 bg-muted/50 rounded-md">
-                           <span className="font-bold text-sm truncate flex-grow">{track.name}</span>
+                           <p className="font-bold text-sm truncate flex-grow">{track.name}</p>
                            <div className="flex flex-shrink-0">
                                <Button size="icon" variant="ghost" className="w-6 h-6" onClick={() => { setTracks(tracks.map(t => t.id === track.id ? {...t, visible: !t.visible} : t)); recordHistory(); }}>
                                  {track.visible ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4 text-muted-foreground" />}
