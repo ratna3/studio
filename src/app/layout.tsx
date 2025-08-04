@@ -39,7 +39,7 @@ export default function RootLayout({
       <body className="font-body antialiased">
         <AuthProvider>
            <div className="flex flex-col min-h-screen">
-            {!isEditorPage && <Header />}
+            <Header />
                 <main className="flex-grow flex flex-col">
                   {children}
                 </main>
