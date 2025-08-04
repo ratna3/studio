@@ -322,6 +322,13 @@ const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
         recordHistory();
     };
 
+    const handleExport = () => {
+        toast({
+            title: 'Exporting... (Coming Soon!)',
+            description: 'A full server-side rendering pipeline is being built for high-quality exports.',
+        });
+    };
+
   const renderAsset = (asset: Asset) => {
     const Icon = asset.type === 'video' ? Film : asset.type === 'audio' ? Music : ImageIcon;
     return (
@@ -707,9 +714,14 @@ const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
                     <Card className="flex-grow flex flex-col">
                         <CardHeader className="flex-row items-center justify-between p-2 border-b">
                             <CardTitle className="text-base">Media Bin</CardTitle>
-                            <Button size="icon" variant="ghost" className="w-8 h-8" onClick={() => fileInputRef.current?.click()}>
-                            <Upload className="w-4 h-4" />
-                            </Button>
+                            <div className="flex items-center gap-1">
+                                <Button size="icon" variant="ghost" className="w-8 h-8" onClick={() => fileInputRef.current?.click()}>
+                                    <Upload className="w-4 h-4" />
+                                </Button>
+                                <Button size="icon" variant="ghost" className="w-8 h-8" onClick={handleExport}>
+                                    <Download className="w-4 h-4" />
+                                </Button>
+                            </div>
                         </CardHeader>
                         <CardContent className="p-2 flex-grow overflow-y-auto space-y-1">
                             {assets.length > 0 ? assets.map(renderAsset) : <p className="text-sm text-muted-foreground p-4 text-center">Import media to get started.</p>}
