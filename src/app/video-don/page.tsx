@@ -36,6 +36,9 @@ import { Slider } from '@/components/ui/slider';
 import { Label } from '@/components/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { AuthGuard } from '@/components/layout/AuthGuard';
+import { videoGeneration } from '@/ai/flows/video-generation';
+import { LoadingSpinner } from '@/components/common/LoadingSpinner';
+import { Textarea } from '@/components/ui/textarea';
 
 // --- Types ---
 
@@ -128,6 +131,9 @@ function VideoDonContent() {
   const [history, setHistory] = useState<EditorState[]>([]);
   const [historyIndex, setHistoryIndex] = useState(-1);
   const isRestoringHistory = useRef(false);
+
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiPrompt, setAiPrompt] = useState('');
 
   const selectedAsset = assets.find(a => a.id === selectedAssetId) || null;
   const selectedClip = tracks.flatMap(t => t.clips).find(c => c.id === selectedClipId) || null;
@@ -578,6 +584,41 @@ const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     recordHistory();
   };
 
+  const handleGenerateVideo = async () => {
+    if (!aiPrompt) {
+        toast({ variant: 'destructive', title: 'Prompt is empty', description: 'Please enter a prompt to generate a video.' });
+        return;
+    }
+    setAiLoading(true);
+    toast({ title: 'AI Video Generation Started...', description: 'This may take a minute or two.' });
+    try {
+        const result = await videoGeneration(aiPrompt);
+        
+        if (result.video) {
+             const newAsset: Asset = {
+                id: `asset-${Date.now()}-ai`,
+                name: `AI: ${aiPrompt.substring(0, 20)}...`,
+                type: 'video',
+                url: result.video,
+              };
+
+              const mediaElement = document.createElement('video');
+              mediaElement.src = result.video;
+              mediaElement.onloadedmetadata = () => {
+                newAsset.duration = mediaElement.duration;
+                setAssets(prev => [...prev, newAsset]);
+                recordHistory();
+                toast({ title: 'AI Video Generated!', description: 'The new clip has been added to your media bin.' });
+              };
+        }
+    } catch (e: any) {
+        console.error("AI Video Generation Failed", e);
+        toast({ variant: 'destructive', title: 'AI Generation Failed', description: e.message || 'An unknown error occurred.' });
+    } finally {
+        setAiLoading(false);
+    }
+  }
+
   const renderClipProperties = () => {
       if(!selectedClip && !selectedTransitionId) {
           return <div className="p-4 text-sm text-muted-foreground">Select a clip or transition to see its properties.</div>
@@ -636,9 +677,10 @@ const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
           {/* Left Panels */}
           <div className="flex flex-col w-1/4 gap-2">
              <Tabs defaultValue="media" className="flex-grow flex flex-col">
-                <TabsList className="grid w-full grid-cols-2">
+                <TabsList className="grid w-full grid-cols-3">
                     <TabsTrigger value="media">Media</TabsTrigger>
                     <TabsTrigger value="transitions">Transitions</TabsTrigger>
+                    <TabsTrigger value="generate">AI Generate</TabsTrigger>
                 </TabsList>
                 <TabsContent value="media" className="flex-grow flex flex-col mt-0">
                     <Card className="flex-grow flex flex-col">
@@ -665,6 +707,22 @@ const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
                                     </div>
                                 </Card>
                             ))}
+                        </CardContent>
+                    </Card>
+                </TabsContent>
+                <TabsContent value="generate" className="flex-grow flex flex-col mt-0">
+                     <Card className="flex-grow flex flex-col">
+                        <CardHeader className="p-2 border-b"><CardTitle className="text-base">AI Video Generation</CardTitle></CardHeader>
+                        <CardContent className="p-4 flex-grow flex flex-col justify-between">
+                            <Textarea 
+                                placeholder="e.g., A majestic dragon soaring over a mystical forest at dawn."
+                                className="flex-grow"
+                                value={aiPrompt}
+                                onChange={(e) => setAiPrompt(e.target.value)}
+                            />
+                            <Button className="w-full mt-2" onClick={handleGenerateVideo} disabled={aiLoading}>
+                                {aiLoading ? <LoadingSpinner/> : 'Generate Video'}
+                            </Button>
                         </CardContent>
                     </Card>
                 </TabsContent>
