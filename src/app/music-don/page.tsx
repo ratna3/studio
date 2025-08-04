@@ -123,7 +123,7 @@ function MusicDonContent() {
   const playingSourcesRef = useRef<AudioBufferSourceNode[]>([]);
   const animationFrameRef = useRef<number>();
   const playbackStartTimeRef = useRef(0);
-  const playbackStartOffsetRef = useRef(0);
+  const playbackPauseTimeRef = useRef(0);
   
 
   const [autotuneKey, setAutotuneKey] = useState('C');
@@ -179,8 +179,7 @@ function MusicDonContent() {
 
   const restoreState = useCallback(async (state: EditorState) => {
     isRestoringHistory.current = true;
-    const wasPlaying = isPlaying;
-    if (wasPlaying) setIsPlaying(false);
+    if (isPlaying) setIsPlaying(false);
 
     const tracksWithBuffers = await Promise.all(state.tracks.map(async (track) => {
       const clipsWithBuffers = await Promise.all(track.clips.map(async (clip) => {
@@ -306,7 +305,7 @@ function MusicDonContent() {
         buffer: audioBuffer,
     };
     
-    _setTracks(prevTracks => {
+    setTracks(prevTracks => {
         const newTracks = prevTracks.map(track => {
             if(track.id === trackId) {
                 return { ...track, clips: [...track.clips, newClip]};
@@ -314,12 +313,11 @@ function MusicDonContent() {
             return track;
         });
         return newTracks;
-    });
+    }, true);
 
     if (newClip.end > totalDuration) {
         setTotalDuration(prev => Math.ceil(newClip.end) + 20, true);
     }
-    recordHistory();
   }
 
   const handleToggleRecording = async () => {
@@ -599,7 +597,9 @@ function MusicDonContent() {
   }, [isPlaying]);
 
   const stopPlayback = useCallback(() => {
-    playingSourcesRef.current.forEach(source => { try { source.stop(0); } catch (e) {} });
+    playingSourcesRef.current.forEach(source => {
+        try { source.stop(0); } catch (e) {}
+    });
     playingSourcesRef.current = [];
     if (animationFrameRef.current) {
         cancelAnimationFrame(animationFrameRef.current);
@@ -611,9 +611,10 @@ function MusicDonContent() {
     if (!audioContextRef.current || !masterGainRef.current) return;
     
     const context = audioContextRef.current;
-    if (context.state === 'suspended') context.resume();
+    if (context.state === 'suspended') {
+        context.resume();
+    }
     
-    // Stop any existing playback before starting new one
     stopPlayback();
 
     const soloTrack = tracks.find(t => t.isSolo);
@@ -631,11 +632,13 @@ function MusicDonContent() {
                 const source = context.createBufferSource();
                 source.buffer = clip.buffer;
                 source.connect(trackGainNode);
+                
                 const offset = Math.max(0, currentTime - clip.start);
-                const duration = clip.end - (clip.start + offset);
-                if (duration > 0) { 
-                    source.start(0, offset, duration); 
-                    newSources.push(source); 
+                const duration = clip.end - clip.start - offset;
+
+                if (duration > 0) {
+                    source.start(0, offset);
+                    newSources.push(source);
                 }
             }
         });
@@ -643,25 +646,24 @@ function MusicDonContent() {
     
     playingSourcesRef.current = newSources;
     playbackStartTimeRef.current = context.currentTime;
-    playbackStartOffsetRef.current = currentTime;
+    playbackPauseTimeRef.current = currentTime;
 
     const animate = () => {
-        if (!audioContextRef.current) return;
-        const elapsedTime = audioContextRef.current.currentTime - playbackStartTimeRef.current;
-        const newCurrentTime = playbackStartOffsetRef.current + elapsedTime;
+      if (!audioContextRef.current) return;
+      const elapsedTime = context.currentTime - playbackStartTimeRef.current;
+      const newCurrentTime = playbackPauseTimeRef.current + elapsedTime;
 
-        if (newCurrentTime >= totalDuration) {
-            setIsPlaying(false);
-            setCurrentTime(0);
-            return;
-        }
-        setCurrentTime(newCurrentTime);
-        animationFrameRef.current = requestAnimationFrame(animate);
+      if (newCurrentTime >= totalDuration) {
+          setIsPlaying(false);
+          setCurrentTime(0);
+          return;
+      }
+      setCurrentTime(newCurrentTime);
+      animationFrameRef.current = requestAnimationFrame(animate);
     };
     
     animationFrameRef.current = requestAnimationFrame(animate);
     drawVisualizer();
-
   }, [tracks, currentTime, totalDuration, stopPlayback, drawVisualizer]);
   
   const handlePlayPause = () => {
@@ -672,25 +674,26 @@ function MusicDonContent() {
   }
 
   useEffect(() => {
-    if(isPlaying) {
+    if (isPlaying) {
       startPlayback();
     } else {
       stopPlayback();
+      playbackPauseTimeRef.current = currentTime;
     }
     drawVisualizer();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isPlaying]);
 
   const handleSeek = (newTime: number) => {
+    const wasPlaying = isPlaying;
+    if(wasPlaying) setIsPlaying(false);
+
     const clampedTime = Math.max(0, Math.min(newTime, totalDuration));
-    if (isPlaying) {
-        // To seek while playing, we stop, set time, and restart
-        setIsPlaying(false); // This will trigger stopPlayback via useEffect
-        setCurrentTime(clampedTime);
-        // Use a timeout to allow state to update before restarting
-        setTimeout(() => setIsPlaying(true), 0);
-    } else {
-        setCurrentTime(clampedTime);
+    setCurrentTime(clampedTime);
+    playbackPauseTimeRef.current = clampedTime;
+
+    if(wasPlaying) {
+      setTimeout(() => setIsPlaying(true), 0);
     }
   };
 
@@ -702,7 +705,6 @@ function MusicDonContent() {
   };
 
   const handleRewind = () => handleSeek(currentTime - 5);
-
   const handleFastForward = () => handleSeek(currentTime + 5);
 
   const handleApplyAutotune = async () => {
@@ -790,10 +792,10 @@ function MusicDonContent() {
                   </div>
 
                   <div className="flex items-center gap-2">
-                     <Button size="icon" variant="outline" className={cn("w-8 h-8", track.isMuted && "bg-destructive text-destructive-foreground")} onClick={(e) => { e.stopPropagation(); setTracks(tracks.map(t => t.id === track.id ? {...t, isMuted: !t.isMuted} : t))}} title="Mute"><VolumeX/></Button>
-                     <Button size="icon" variant="outline" className={cn("w-8 h-8", track.isSolo && "bg-accent text-accent-foreground")} onClick={(e) => { e.stopPropagation(); setTracks(tracks.map(t => t.id === track.id ? {...t, isSolo: !t.isSolo} : t))}} title="Solo"><Headphones/></Button>
+                     <Button size="icon" variant="outline" className={cn("w-8 h-8", track.isMuted && "bg-destructive text-destructive-foreground")} onClick={(e) => { e.stopPropagation(); setTracks(tracks.map(t => t.id === track.id ? {...t, isMuted: !t.isMuted} : t), true)}} title="Mute"><VolumeX/></Button>
+                     <Button size="icon" variant="outline" className={cn("w-8 h-8", track.isSolo && "bg-accent text-accent-foreground")} onClick={(e) => { e.stopPropagation(); setTracks(tracks.map(t => t.id === track.id ? {...t, isSolo: !t.isSolo} : t), true)}} title="Solo"><Headphones/></Button>
                       <Volume2 className="text-muted-foreground flex-shrink-0" />
-                      <Slider value={[track.volume]} onValueChange={(v) => setTracks(tracks.map(t => t.id === track.id ? {...t, volume: v[0]} : t))} max={100} step={1} className="w-full" />
+                      <Slider value={[track.volume]} onValueChange={(v) => setTracks(tracks.map(t => t.id === track.id ? {...t, volume: v[0]} : t), false)} onValueCommit={() => recordHistory()} max={100} step={1} className="w-full" />
                   </div>
               </Card>
           ))}
