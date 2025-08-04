@@ -29,6 +29,7 @@ import {
   Copy,
   Undo2,
   Redo2,
+  Wand2, // New Icon
 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
@@ -72,9 +73,20 @@ interface TimelineTrack {
   locked: boolean;
 }
 
+type TransitionType = 'cross-fade' | 'fade-to-black';
+
+interface Transition {
+  id: string;
+  type: TransitionType;
+  duration: number; // in seconds
+  fromClipId: string;
+  toClipId: string;
+}
+
 interface EditorState {
   assets: Asset[];
   tracks: TimelineTrack[];
+  transitions: Transition[];
   totalDuration: number;
 }
 
@@ -87,11 +99,18 @@ const INITIAL_TRACKS: TimelineTrack[] = [
   { id: 'a1', name: "Audio 1", type: 'audio', clips: [], visible: true, locked: false },
 ];
 
+const availableTransitions: {type: TransitionType, name: string}[] = [
+    { type: 'cross-fade', name: 'Cross Fade' },
+    { type: 'fade-to-black', name: 'Fade to Black' },
+];
+
 function VideoDonContent() {
   const [assets, setAssets] = useState<Asset[]>([]);
   const [tracks, setTracks] = useState<TimelineTrack[]>(INITIAL_TRACKS);
+  const [transitions, setTransitions] = useState<Transition[]>([]);
   const [selectedAssetId, setSelectedAssetId] = useState<string | null>(null);
   const [selectedClipId, setSelectedClipId] = useState<string | null>(null);
+  const [selectedTransitionId, setSelectedTransitionId] = useState<string | null>(null);
   const [currentTime, setCurrentTime] = useState(0);
   const [totalDuration, setTotalDuration] = useState(60); // 60 seconds default
   const [zoom, setZoom] = useState(1);
@@ -100,7 +119,8 @@ function VideoDonContent() {
 
   const { toast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const programMonitorRef = useRef<HTMLVideoElement>(null);
+  const programMonitorRef = useRef<HTMLDivElement>(null);
+  const videoElementRef = useRef<HTMLVideoElement>(null);
   const timelineContainerRef = useRef<HTMLDivElement>(null);
   const playheadRef = useRef<HTMLDivElement>(null);
   const animationFrameRef = useRef<number>();
@@ -120,18 +140,20 @@ function VideoDonContent() {
     const currentState: EditorState = {
         assets: JSON.parse(JSON.stringify(assets)),
         tracks: JSON.parse(JSON.stringify(tracks)),
+        transitions: JSON.parse(JSON.stringify(transitions)),
         totalDuration,
     };
     const newHistory = history.slice(0, historyIndex + 1);
     newHistory.push(currentState);
     setHistory(newHistory);
     setHistoryIndex(newHistory.length - 1);
-}, [assets, tracks, totalDuration, history, historyIndex]);
+}, [assets, tracks, transitions, totalDuration, history, historyIndex]);
 
 const restoreState = (state: EditorState) => {
     isRestoringHistory.current = true;
     setAssets(state.assets);
     setTracks(state.tracks);
+    setTransitions(state.transitions);
     setTotalDuration(state.totalDuration);
     setTimeout(() => {
       isRestoringHistory.current = false;
@@ -165,13 +187,14 @@ useEffect(() => {
             if (e.key === 'z') { e.preventDefault(); handleUndo(); }
             if (e.key === 'y' || (e.shiftKey && e.key === 'z')) { e.preventDefault(); handleRedo(); }
         }
-        if ((e.key === 'Delete' || e.key === 'Backspace') && selectedClipId) {
-            handleDeleteClip(selectedClipId);
+        if ((e.key === 'Delete' || e.key === 'Backspace') && (selectedClipId || selectedTransitionId)) {
+            if (selectedClipId) handleDeleteClip(selectedClipId);
+            if (selectedTransitionId) handleDeleteTransition(selectedTransitionId);
         }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-}, [selectedClipId, handleUndo, handleRedo]);
+}, [selectedClipId, selectedTransitionId, handleUndo, handleRedo]);
 
 
 const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -258,9 +281,16 @@ const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
         ...track,
         clips: track.clips.filter(c => c.id !== clipId)
     })));
+    setTransitions(prev => prev.filter(t => t.fromClipId !== clipId && t.toClipId !== clipId));
     setSelectedClipId(null);
     recordHistory();
   };
+
+    const handleDeleteTransition = (transitionId: string) => {
+        setTransitions(prev => prev.filter(t => t.id !== transitionId));
+        setSelectedTransitionId(null);
+        recordHistory();
+    }
 
   const renderAsset = (asset: Asset) => {
     const Icon = asset.type === 'video' ? Film : asset.type === 'audio' ? Music : ImageIcon;
@@ -286,75 +316,133 @@ const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
   };
 
   const updatePlaybackTime = useCallback(() => {
-    const videoElement = programMonitorRef.current;
+    const videoElement = videoElementRef.current;
     if (isPlaying && videoElement) {
-        setCurrentTime(videoElement.currentTime);
+        setCurrentTime(prev => {
+            const newTime = prev + 1/60; // Assumes 60fps for smooth update
+            if (newTime >= totalDuration) {
+                setIsPlaying(false);
+                return 0;
+            }
+            return newTime;
+        });
         animationFrameRef.current = requestAnimationFrame(updatePlaybackTime);
     }
-  }, [isPlaying]);
+  }, [isPlaying, totalDuration]);
 
-  const handlePlayPause = useCallback(() => {
-    const videoElement = programMonitorRef.current;
-    if (!videoElement) return;
+    const handlePlayPause = useCallback(() => {
+        setIsPlaying(prev => !prev);
+    }, []);
 
-    if (isPlaying) {
-      videoElement.pause();
-      setIsPlaying(false);
-      if (animationFrameRef.current) {
-        cancelAnimationFrame(animationFrameRef.current);
-      }
-    } else {
-      videoElement.play().then(() => {
-        setIsPlaying(true);
-        animationFrameRef.current = requestAnimationFrame(updatePlaybackTime);
-      }).catch(e => {
-        console.error("Playback failed", e);
-        setIsPlaying(false);
-      });
-    }
-  }, [isPlaying, updatePlaybackTime]);
+    useEffect(() => {
+        if(isPlaying) {
+            animationFrameRef.current = requestAnimationFrame(updatePlaybackTime);
+        } else {
+            if(animationFrameRef.current) {
+                cancelAnimationFrame(animationFrameRef.current);
+            }
+        }
+        return () => {
+            if(animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current);
+        }
+    }, [isPlaying, updatePlaybackTime]);
 
   const syncPlayhead = useCallback(() => {
-    const videoElement = programMonitorRef.current;
-    if (!videoElement) return;
+    const videoEl = videoElementRef.current;
+    if (!videoEl || !programMonitorRef.current) return;
 
-    const activeVideoClip = tracks
+    // Clear previous state
+    programMonitorRef.current.innerHTML = '';
+    programMonitorRef.current.style.backgroundColor = 'black';
+
+    const activeClips = tracks
         .filter(t => t.type === 'video' && t.visible)
         .flatMap(t => t.clips)
-        .find(c => currentTime >= c.start && currentTime < c.end);
+        .filter(c => currentTime >= c.start && currentTime < c.end)
+        .sort((a, b) => tracks.findIndex(t => t.id === b.trackId) - tracks.findIndex(t => t.id === a.trackId));
 
-    const asset = activeVideoClip ? assets.find(a => a.id === activeVideoClip.assetId) : null;
-    
-    if (asset && asset.type === 'video') {
-        if(videoElement.src !== asset.url) {
-            videoElement.src = asset.url;
-        }
-        const timeWithinClip = currentTime - activeVideoClip.start + activeVideoClip.clipStart;
-        if (Math.abs(videoElement.currentTime - timeWithinClip) > 0.15) {
-            videoElement.currentTime = timeWithinClip;
-        }
-    } else {
-        videoElement.src = "";
+    if (activeClips.length === 0) {
+        videoEl.src = '';
+        return;
     }
-  }, [assets, tracks, currentTime]);
+    
+    const activeTransition = transitions.find(t => {
+        const fromClip = tracks.flatMap(tr => tr.clips).find(c => c.id === t.fromClipId);
+        return fromClip && currentTime >= fromClip.end - t.duration && currentTime < fromClip.end;
+    });
+
+    if (activeTransition) {
+        const fromClip = tracks.flatMap(tr => tr.clips).find(c => c.id === activeTransition.fromClipId)!;
+        const toClip = tracks.flatMap(tr => tr.clips).find(c => c.id === activeTransition.toClipId)!;
+        const fromAsset = assets.find(a => a.id === fromClip.assetId)!;
+        const toAsset = assets.find(a => a.id === toClip.assetId)!;
+
+        const progress = (currentTime - (fromClip.end - activeTransition.duration)) / activeTransition.duration;
+
+        programMonitorRef.current.style.backgroundColor = activeTransition.type === 'fade-to-black' && progress > 0.5 ? 'black' : 'transparent';
+        
+        // From Clip
+        const fromEl = document.createElement(fromAsset.type === 'image' ? 'img' : 'video') as HTMLImageElement | HTMLVideoElement;
+        fromEl.src = fromAsset.url;
+        fromEl.style.position = 'absolute';
+        fromEl.style.width = '100%';
+        fromEl.style.height = '100%';
+        fromEl.style.objectFit = 'contain';
+        if (activeTransition.type === 'cross-fade') {
+            fromEl.style.opacity = `${1 - progress}`;
+        } else if (activeTransition.type === 'fade-to-black') {
+            fromEl.style.opacity = `${Math.min(1, (1-progress) * 2)}`;
+        }
+        if ('currentTime' in fromEl) {
+           (fromEl as HTMLVideoElement).currentTime = fromClip.clipStart + (currentTime - fromClip.start);
+           (fromEl as HTMLVideoElement).muted = true;
+           (fromEl as HTMLVideoElement).play().catch(() => {});
+        }
+        programMonitorRef.current.appendChild(fromEl);
+
+        // To Clip
+        const toEl = document.createElement(toAsset.type === 'image' ? 'img' : 'video') as HTMLImageElement | HTMLVideoElement;
+        toEl.src = toAsset.url;
+        toEl.style.position = 'absolute';
+        toEl.style.width = '100%';
+        toEl.style.height = '100%';
+        toEl.style.objectFit = 'contain';
+        if (activeTransition.type === 'cross-fade') {
+            toEl.style.opacity = `${progress}`;
+        } else if (activeTransition.type === 'fade-to-black') {
+            toEl.style.opacity = `${Math.max(0, (progress - 0.5) * 2)}`;
+        }
+        if ('currentTime' in toEl) {
+           (toEl as HTMLVideoElement).currentTime = toClip.clipStart + (currentTime - toClip.start);
+           (toEl as HTMLVideoElement).muted = true;
+           (toEl as HTMLVideoElement).play().catch(() => {});
+        }
+        programMonitorRef.current.appendChild(toEl);
+
+    } else {
+         const topClip = activeClips[0];
+         const asset = assets.find(a => a.id === topClip.assetId);
+         if (!asset) return;
+         
+         const el = document.createElement(asset.type === 'image' ? 'img' : 'video') as HTMLImageElement | HTMLVideoElement;
+         el.src = asset.url;
+         el.style.width = '100%';
+         el.style.height = '100%';
+         el.style.objectFit = 'contain';
+         el.style.opacity = `${topClip.properties.opacity / 100}`;
+         
+         if ('currentTime' in el) {
+            (el as HTMLVideoElement).currentTime = topClip.clipStart + (currentTime - topClip.start);
+            (el as HTMLVideoElement).muted = true;
+            (el as HTMLVideoElement).play().catch(() => {});
+         }
+         programMonitorRef.current.appendChild(el);
+    }
+  }, [assets, tracks, transitions, currentTime]);
 
   useEffect(() => {
     syncPlayhead();
   }, [currentTime, syncPlayhead]);
-
-  useEffect(() => {
-    const videoEl = programMonitorRef.current;
-    if (!videoEl) return;
-    const handleEnded = () => {
-        setIsPlaying(false);
-        if (animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current);
-    }
-    videoEl.addEventListener('ended', handleEnded);
-    return () => {
-      videoEl.removeEventListener('ended', handleEnded);
-      if (animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current);
-    };
-  }, []);
 
   const handleSeek = (event: React.MouseEvent<HTMLDivElement>) => {
     if (!timelineContainerRef.current) return;
@@ -368,6 +456,7 @@ const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     if (track.locked || activeTool !== 'hand') return;
     e.stopPropagation();
     setSelectedClipId(clip.id);
+    setSelectedTransitionId(null);
     setIsMovingClip({ clipId: clip.id, startX: e.clientX, originalStart: clip.start, trackId: track.id });
   };
 
@@ -375,6 +464,7 @@ const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     if (track.locked || activeTool !== 'hand') return;
     e.stopPropagation();
     setSelectedClipId(clip.id);
+    setSelectedTransitionId(null);
     setIsTrimmingClip({ clipId: clip.id, handle, originalStart: clip.start, originalEnd: clip.end, originalClipStart: clip.clipStart });
   };
   
@@ -457,27 +547,85 @@ const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     recordHistory();
   };
   
+  const handleAddTransition = (type: TransitionType) => {
+    if (!selectedClipId) {
+        toast({variant: "destructive", title: "Select a clip", description: "You must select the clip where the transition should end."});
+        return;
+    }
+
+    const toClip = tracks.flatMap(t => t.clips).find(c => c.id === selectedClipId);
+    if (!toClip) return;
+    
+    const track = tracks.find(t => t.id === toClip.trackId);
+    if (!track) return;
+    
+    const fromClip = track.clips
+        .filter(c => c.end <= toClip.start)
+        .sort((a,b) => b.end - a.end)[0];
+
+    if (!fromClip) {
+        toast({variant: "destructive", title: "No preceding clip", description: "Transitions can only be added between two clips on the same track."});
+        return;
+    }
+
+    if (toClip.start !== fromClip.end) {
+        toast({variant: "destructive", title: "Clips are not adjacent", description: "Move clips together to add a transition."});
+        return;
+    }
+
+    const duration = 1; // Default 1s
+    const newTransition: Transition = {
+        id: `transition-${Date.now()}`,
+        type,
+        duration,
+        fromClipId: fromClip.id,
+        toClipId: toClip.id,
+    };
+
+    setTransitions(prev => [...prev, newTransition]);
+    recordHistory();
+  };
+
   const renderClipProperties = () => {
-      if(!selectedClip) {
-          return <div className="p-4 text-sm text-muted-foreground">Select a clip to see its properties.</div>
+      if(!selectedClip && !selectedTransitionId) {
+          return <div className="p-4 text-sm text-muted-foreground">Select a clip or transition to see its properties.</div>
       }
       
-      const updateClipProperty = (prop: keyof TimelineClip['properties'], value: any) => {
-          setTracks(tracks.map(t => ({...t, clips: t.clips.map(c => c.id === selectedClip.id ? {...c, properties: {...c.properties, [prop]: value}} : c)})));
-      }
-
-      return (
-          <div className="p-4 space-y-4">
+      if(selectedTransitionId) {
+          const transition = transitions.find(t => t.id === selectedTransitionId);
+          if(!transition) return null;
+          return (
+             <div className="p-4 space-y-4">
+              <h3 className="font-semibold">{availableTransitions.find(at => at.type === transition.type)?.name}</h3>
               <div>
-                  <Label>Opacity ({selectedClip.properties.opacity}%)</Label>
-                  <Slider value={[selectedClip.properties.opacity]} max={100} onValueChange={(v) => updateClipProperty('opacity', v[0])} onValueCommit={recordHistory}/>
-              </div>
-              <div>
-                  <Label>Scale ({selectedClip.properties.scale.toFixed(2)}x)</Label>
-                  <Slider value={[selectedClip.properties.scale]} min={0.1} max={5} step={0.01} onValueChange={(v) => updateClipProperty('scale', v[0])} onValueCommit={recordHistory} />
+                  <Label>Duration ({transition.duration.toFixed(2)}s)</Label>
+                  <Slider value={[transition.duration]} max={5} step={0.1} 
+                    onValueChange={(v) => setTransitions(transitions.map(t => t.id === transition.id ? {...t, duration: v[0]} : t))} 
+                    onValueCommit={recordHistory}
+                  />
               </div>
           </div>
-      )
+          )
+      }
+
+      if(selectedClip) {
+        const updateClipProperty = (prop: keyof TimelineClip['properties'], value: any) => {
+            setTracks(tracks.map(t => ({...t, clips: t.clips.map(c => c.id === selectedClip.id ? {...c, properties: {...c.properties, [prop]: value}} : c)})));
+        }
+
+        return (
+            <div className="p-4 space-y-4">
+                <div>
+                    <Label>Opacity ({selectedClip.properties.opacity}%)</Label>
+                    <Slider value={[selectedClip.properties.opacity]} max={100} onValueChange={(v) => updateClipProperty('opacity', v[0])} onValueCommit={recordHistory}/>
+                </div>
+                <div>
+                    <Label>Scale ({selectedClip.properties.scale.toFixed(2)}x)</Label>
+                    <Slider value={[selectedClip.properties.scale]} min={0.1} max={5} step={0.01} onValueChange={(v) => updateClipProperty('scale', v[0])} onValueCommit={recordHistory} />
+                </div>
+            </div>
+        )
+      }
   }
 
   return (
@@ -495,17 +643,40 @@ const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
         <main className="flex-grow flex flex-row gap-2 p-2" onMouseMove={handleTimelineMouseMove} onMouseUp={handleTimelineMouseUp} onMouseLeave={handleTimelineMouseUp}>
           {/* Left Panels */}
           <div className="flex flex-col w-1/4 gap-2">
-            <Card className="flex-grow flex flex-col">
-              <CardHeader className="flex-row items-center justify-between p-2 border-b">
-                <CardTitle className="text-base">Media Bin</CardTitle>
-                <Button size="icon" variant="ghost" className="w-8 h-8" onClick={() => fileInputRef.current?.click()}>
-                  <Upload className="w-4 h-4" />
-                </Button>
-              </CardHeader>
-              <CardContent className="p-2 flex-grow overflow-y-auto space-y-1">
-                {assets.length > 0 ? assets.map(renderAsset) : <p className="text-sm text-muted-foreground p-4 text-center">Import media to get started.</p>}
-              </CardContent>
-            </Card>
+             <Tabs defaultValue="media" className="flex-grow flex flex-col">
+                <TabsList className="grid w-full grid-cols-2">
+                    <TabsTrigger value="media">Media</TabsTrigger>
+                    <TabsTrigger value="transitions">Transitions</TabsTrigger>
+                </TabsList>
+                <TabsContent value="media" className="flex-grow flex flex-col mt-0">
+                    <Card className="flex-grow flex flex-col">
+                        <CardHeader className="flex-row items-center justify-between p-2 border-b">
+                            <CardTitle className="text-base">Media Bin</CardTitle>
+                            <Button size="icon" variant="ghost" className="w-8 h-8" onClick={() => fileInputRef.current?.click()}>
+                            <Upload className="w-4 h-4" />
+                            </Button>
+                        </CardHeader>
+                        <CardContent className="p-2 flex-grow overflow-y-auto space-y-1">
+                            {assets.length > 0 ? assets.map(renderAsset) : <p className="text-sm text-muted-foreground p-4 text-center">Import media to get started.</p>}
+                        </CardContent>
+                    </Card>
+                </TabsContent>
+                <TabsContent value="transitions" className="flex-grow flex flex-col mt-0">
+                     <Card className="flex-grow flex flex-col">
+                        <CardHeader className="p-2 border-b"><CardTitle className="text-base">Transitions</CardTitle></CardHeader>
+                        <CardContent className="p-2 flex-grow overflow-y-auto space-y-1">
+                            {availableTransitions.map(t => (
+                                <Card key={t.type} className="p-2 cursor-pointer hover:bg-muted" onDoubleClick={() => handleAddTransition(t.type)}>
+                                    <div className="flex items-center gap-2">
+                                        <Wand2 className="w-6 h-6 text-primary"/>
+                                        <p className="text-sm font-medium truncate">{t.name}</p>
+                                    </div>
+                                </Card>
+                            ))}
+                        </CardContent>
+                    </Card>
+                </TabsContent>
+            </Tabs>
             <Card className="h-1/3">
               <CardHeader className="p-2 border-b">
                 <CardTitle className="text-base">Source</CardTitle>
@@ -536,30 +707,8 @@ const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
                 <CardHeader className="p-2 border-b">
                   <CardTitle className="text-base">Program</CardTitle>
                 </CardHeader>
-                <CardContent className="p-0 bg-black flex items-center justify-center aspect-video relative">
-                  <video ref={programMonitorRef} className="w-full h-full" />
-                  {/* Overlay for images and transformed videos */}
-                   {tracks.filter(t => t.type === 'video' && t.visible).flatMap(t => t.clips).map(clip => {
-                       const asset = assets.find(a => a.id === clip.assetId);
-                       if (!asset || currentTime < clip.start || currentTime > clip.end) return null;
-                       
-                       const commonStyle: React.CSSProperties = {
-                           position: 'absolute',
-                           opacity: clip.properties.opacity / 100,
-                           transform: `scale(${clip.properties.scale}) translate(${clip.properties.position.x}px, ${clip.properties.position.y}px)`,
-                           width: '100%',
-                           height: '100%',
-                           objectFit: 'contain'
-                       };
-
-                       if(asset.type === 'image') {
-                           return <img key={clip.id} src={asset.url} alt={asset.name} style={commonStyle} />
-                       }
-
-                       // For video transformations (handled by the main video element's CSS filters if needed)
-                       // You could add a div overlay for filters here if needed
-                       return null;
-                   })}
+                <CardContent ref={programMonitorRef} className="p-0 bg-black flex items-center justify-center aspect-video relative overflow-hidden">
+                  <video ref={videoElementRef} className="w-full h-full hidden" />
                 </CardContent>
               </Card>
               <Card className="w-1/3">
@@ -638,7 +787,7 @@ const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
                             ))}
                         </div>
                         {/* Playhead */}
-                        <div ref={playheadRef} className="absolute top-0 h-full w-0.5 bg-red-500 z-10" style={{ left: `${currentTime * PIXELS_PER_SECOND * zoom}px` }} />
+                        <div ref={playheadRef} className="absolute top-0 h-full w-0.5 bg-red-500 z-20" style={{ left: `${currentTime * PIXELS_PER_SECOND * zoom}px` }} />
 
                         <div className="space-y-2 mt-2">
                           {tracks.map(track => (
@@ -649,7 +798,7 @@ const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
                                         <div
                                             key={clip.id}
                                             className={cn("absolute h-full bg-primary/30 border border-primary rounded-md p-1 overflow-hidden flex items-center group", 
-                                                selectedClip?.id === clip.id && "ring-2 ring-accent z-10",
+                                                selectedClipId === clip.id && "ring-2 ring-accent z-10",
                                                 activeTool === 'hand' && !track.locked && "cursor-move",
                                                 activeTool === 'razor' && !track.locked && "cursor-crosshair",
                                                 track.locked && "cursor-not-allowed"
@@ -663,6 +812,7 @@ const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
                                                     handleRazorClick(e, clip);
                                                 } else {
                                                     setSelectedClipId(clip.id);
+                                                    setSelectedTransitionId(null);
                                                 }
                                             }}
                                             onMouseDown={(e) => {
@@ -674,6 +824,29 @@ const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
                                             <div onMouseDown={(e) => handleTrimMouseDown(e, clip, track, 'start')} className="absolute left-0 top-0 h-full w-2 cursor-ew-resize z-20" />
                                             <p className="text-xs text-primary-foreground truncate pointer-events-none">{asset?.name}</p>
                                             <div onMouseDown={(e) => handleTrimMouseDown(e, clip, track, 'end')} className="absolute right-0 top-0 h-full w-2 cursor-ew-resize z-20" />
+                                        </div>
+                                    )
+                                })}
+                                {track.type === 'video' && transitions.map(t => {
+                                    const fromClip = track.clips.find(c => c.id === t.fromClipId);
+                                    if (!fromClip) return null;
+                                    const startPos = fromClip.end * PIXELS_PER_SECOND * zoom;
+                                    const width = t.duration * PIXELS_PER_SECOND * zoom;
+
+                                    return (
+                                        <div
+                                            key={t.id}
+                                            className={cn("absolute h-6 top-1/2 -translate-y-1/2 bg-accent/50 border-2 border-accent rounded-md p-1 flex items-center justify-center z-10 cursor-pointer",
+                                             selectedTransitionId === t.id && "ring-2 ring-white"
+                                            )}
+                                            style={{ left: `${startPos - width/2}px`, width: `${width}px` }}
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+                                                setSelectedTransitionId(t.id);
+                                                setSelectedClipId(null);
+                                            }}
+                                        >
+                                            <p className="text-xs text-accent-foreground font-bold truncate">{availableTransitions.find(at => at.type === t.type)?.name}</p>
                                         </div>
                                     )
                                 })}
