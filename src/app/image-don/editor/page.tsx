@@ -1414,6 +1414,18 @@ function ImageEditorContent() {
         );
     }
   }
+  
+  const canvasStyle: React.CSSProperties = {
+    width: `${canvasDimensions.width}px`,
+    height: `${canvasDimensions.height}px`,
+    transform: `scale(${zoom})`,
+    filter: `
+      brightness(${adjustments.brightness}%)
+      contrast(${adjustments.contrast}%)
+      saturate(${adjustments.saturation}%)
+      hue-rotate(${adjustments.hue}deg)
+    `,
+  };
 
   return (
     <div className="flex flex-col h-screen bg-background text-foreground">
@@ -1550,7 +1562,7 @@ function ImageEditorContent() {
              <Separator className="my-2"/>
              {creativeTools.map((tool) => ( <Button key={tool.name} variant={activeTool === tool.name ? 'secondary' : 'ghost'} size="icon" onClick={() => setActiveTool(tool.name)} title={`${tool.name} (${tool.shortcut})`}> <tool.icon className="w-5 h-5" /> </Button>))}
             <Separator className="my-2"/>
-             {navigationTools.map((tool) => ( <Button key={tool.name} variant={activeTool === tool.name ? 'secondary' : 'ghost'} size="icon" onClick={() => { setActiveTool(tool.name); if(tool.name === 'Zoom In') handleZoom('in'); if(tool.name === 'Zoom Out') handleZoom('out');}} title={`${tool.name} (${tool.shortcut})`}> <tool.icon className="w-5 h-5" /> </Button> ))}
+             {navigationTools.map((tool) => ( <Button key={tool.name} variant={activeTool === tool.name ? 'secondary' : 'ghost'} size="icon" onClick={() => { setActiveTool(tool.name); if(tool.name === 'Zoom In') handleZoom('in'); if(tool.name === 'Zoom Out') handleZoom('out');}} title={`${tool.name} (${tool.shortcut})`}> <tool.icon className="w-5 h-5" /> </Button>))}
              <Separator className="my-2"/>
              <Button variant="ghost" size="icon" onClick={handleUndo} disabled={historyIndex <= 0} title="Undo (Ctrl+Z)"> <Undo2 className="w-5 h-5"/> </Button>
              <Button variant="ghost" size="icon" onClick={handleRedo} disabled={historyIndex >= history.length - 1} title="Redo (Ctrl+Y)"> <Redo2 className="w-5 h-5"/> </Button>
@@ -1559,7 +1571,7 @@ function ImageEditorContent() {
           </div>
 
           <main ref={mainCanvasContainerRef} className="flex-grow flex items-center justify-center bg-background/80 overflow-auto p-4" onMouseUp={handleMouseUp} onMouseMove={handleMouseMove} onMouseLeave={handleMouseUp}>
-             <div ref={canvasRef} className={cn("relative bg-muted/20 shadow-lg bg-white origin-top-left", ['Brush', 'Pencil', 'Eraser', 'Paint Bucket', 'Color Picker', 'Pen Tool'].includes(activeTool) ? 'cursor-crosshair' : (activeTool === 'Text' ? 'cursor-text' : (activeTool === 'Move' ? 'cursor-move' : (activeTool === 'Hand Tool' ? (isPanning ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-default'))))} onClick={handleCanvasClick} onMouseDown={handleMouseDown} style={{ width: `${canvasDimensions.width}px`, height: `${canvasDimensions.height}px`, transform: `scale(${zoom})` }}>
+             <div ref={canvasRef} className={cn("relative bg-muted/20 shadow-lg bg-white origin-top-left", ['Brush', 'Pencil', 'Eraser', 'Paint Bucket', 'Color Picker', 'Pen Tool'].includes(activeTool) ? 'cursor-crosshair' : (activeTool === 'Text' ? 'cursor-text' : (activeTool === 'Move' ? 'cursor-move' : (activeTool === 'Hand Tool' ? (isPanning ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-default'))))} onClick={handleCanvasClick} onMouseDown={handleMouseDown} style={canvasStyle}>
                 
                 {layers.filter(l => l.visible).map(layer => {
                     const style: React.CSSProperties = {

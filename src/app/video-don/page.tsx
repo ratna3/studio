@@ -288,6 +288,11 @@ const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
       setTracks(prev => [newTrack, ...prev]);
       recordHistory();
   }
+  
+    const handleDeleteTrack = (trackId: string) => {
+        setTracks(prev => prev.filter(t => t.id !== trackId));
+        recordHistory();
+    };
 
   const renderAsset = (asset: Asset) => {
     const Icon = asset.type === 'video' ? Film : asset.type === 'audio' ? Music : ImageIcon;
@@ -757,6 +762,9 @@ const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
                                 <Button size="icon" variant="ghost" className="w-6 h-6" onClick={() => { setTracks(tracks.map(t => t.id === track.id ? {...t, locked: !t.locked} : t)); recordHistory(); }}>
                                  {track.locked ? <Lock className="w-4 h-4" /> : <Unlock className="w-4 h-4 text-muted-foreground" />}
                                </Button>
+                                <Button size="icon" variant="ghost" className="w-6 h-6 hover:text-destructive" onClick={() => handleDeleteTrack(track.id)}>
+                                    <Trash2 className="w-4 h-4" />
+                                </Button>
                            </div>
                        </div>
                    ))}

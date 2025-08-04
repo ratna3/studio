@@ -830,7 +830,9 @@ function MusicDonContent() {
             </Button>
             <Button variant="ghost" size="icon" onClick={handleFastForward}><FastForward /></Button>
           </div>
-          <div className="w-40 text-center"></div>
+          <div className="w-40 text-center">
+            <span className="text-2xl font-mono tabular-nums">{new Date(currentTime * 1000).toISOString().substr(14, 5)}</span>
+          </div>
         </CardContent>
       </Card>
 
@@ -908,7 +910,10 @@ function MusicDonContent() {
                   </div>
                 ))}
               </div>
-              
+              <div
+                className="absolute top-6 bottom-0 w-0.5 bg-red-500 z-20 pointer-events-none"
+                style={{ left: `${currentTime * PIXELS_PER_SECOND}px` }}
+              />
               <div className="space-y-2 mt-2 h-[calc(100%-3rem)]">
                  {tracks.map(track => (
                   <div 
