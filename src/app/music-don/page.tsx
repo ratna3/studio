@@ -122,8 +122,8 @@ function MusicDonContent() {
 
   const playingSourcesRef = useRef<AudioBufferSourceNode[]>([]);
   const animationFrameRef = useRef<number>();
-  const playbackStartTimeRef = useRef<number>(0);
-  const pausedTimeRef = useRef<number>(0);
+  const playbackStartTimeRef = useRef(0);
+  const playbackStartOffsetRef = useRef(0);
   
 
   const [autotuneKey, setAutotuneKey] = useState('C');
@@ -146,14 +146,14 @@ function MusicDonContent() {
 
   const setTracks = (updater: (prevTracks: Track[]) => Track[], shouldRecordHistory = false) => {
       _setTracks(updater);
-      if (shouldRecordHistory) {
+      if (shouldRecordHistory && !isRestoringHistory.current) {
           recordHistory();
       }
   };
   
   const setTotalDuration = (updater: (prevDuration: number) => number, shouldRecordHistory = false) => {
     _setTotalDuration(updater);
-    if(shouldRecordHistory) {
+    if(shouldRecordHistory && !isRestoringHistory.current) {
         recordHistory();
     }
   };
@@ -172,14 +172,16 @@ function MusicDonContent() {
   const recordHistory = useCallback(() => {
     if (isRestoringHistory.current) return;
     const newState = getCurrentState();
-    const newHistory = history.slice(0, historyIndex + 1);
-    newHistory.push(newState);
-    setHistory(newHistory);
-    setHistoryIndex(newHistory.length - 1);
+    const currentHistory = history.slice(0, historyIndex + 1);
+    setHistory([...currentHistory, newState]);
+    setHistoryIndex(currentHistory.length);
   }, [getCurrentState, history, historyIndex]);
 
   const restoreState = useCallback(async (state: EditorState) => {
     isRestoringHistory.current = true;
+    const wasPlaying = isPlaying;
+    if (wasPlaying) setIsPlaying(false);
+
     const tracksWithBuffers = await Promise.all(state.tracks.map(async (track) => {
       const clipsWithBuffers = await Promise.all(track.clips.map(async (clip) => {
         const existingClip = tracks.find(t => t.id === track.id)?.clips.find(c => c.id === clip.id);
@@ -194,8 +196,10 @@ function MusicDonContent() {
 
     _setTracks(() => tracksWithBuffers);
     _setTotalDuration(() => state.totalDuration);
+    
+    // Defer resetting the flag to allow React to process state updates.
     setTimeout(() => { isRestoringHistory.current = false; }, 0);
-  }, [tracks]);
+  }, [isPlaying, tracks]);
 
   const handleUndo = useCallback(() => {
     if (historyIndex > 0) {
@@ -309,14 +313,13 @@ function MusicDonContent() {
             }
             return track;
         });
-        recordHistory();
         return newTracks;
     });
 
     if (newClip.end > totalDuration) {
-        _setTotalDuration(Math.ceil(newClip.end) + 20);
-        recordHistory();
+        setTotalDuration(prev => Math.ceil(newClip.end) + 20, true);
     }
+    recordHistory();
   }
 
   const handleToggleRecording = async () => {
@@ -549,14 +552,22 @@ function MusicDonContent() {
   }
 
   const drawVisualizer = useCallback(() => {
-    if (!analyserRef.current || !visualizerCanvasRef.current || !isPlaying) return;
-    const analyser = analyserRef.current, canvas = visualizerCanvasRef.current, canvasCtx = canvas.getContext('2d');
+    if (!analyserRef.current || !visualizerCanvasRef.current) return;
+    const analyser = analyserRef.current;
+    const canvas = visualizerCanvasRef.current;
+    const canvasCtx = canvas.getContext('2d');
     if (!canvasCtx) return;
+    
     const bufferLength = analyser.frequencyBinCount;
     const dataArray = new Uint8Array(bufferLength);
 
     const draw = () => {
-        if (!isPlaying || !animationFrameRef.current) return;
+        if (!isPlaying && animationFrameRef.current) {
+            cancelAnimationFrame(animationFrameRef.current);
+            animationFrameRef.current = undefined;
+            return;
+        }
+
         analyser.getByteTimeDomainData(dataArray);
         canvasCtx.fillStyle = 'hsl(var(--card))';
         canvasCtx.fillRect(0, 0, canvas.width, canvas.height);
@@ -577,22 +588,34 @@ function MusicDonContent() {
         animationFrameRef.current = requestAnimationFrame(draw);
     };
 
-    draw();
+    if (isPlaying) {
+      draw();
+    } else {
+       if (animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current);
+       animationFrameRef.current = undefined;
+       canvasCtx.fillStyle = 'hsl(var(--card))';
+       canvasCtx.fillRect(0, 0, canvas.width, canvas.height);
+    }
   }, [isPlaying]);
 
   const stopPlayback = useCallback(() => {
     playingSourcesRef.current.forEach(source => { try { source.stop(0); } catch (e) {} });
     playingSourcesRef.current = [];
-    if (animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current);
-    animationFrameRef.current = undefined;
+    if (animationFrameRef.current) {
+        cancelAnimationFrame(animationFrameRef.current);
+        animationFrameRef.current = undefined;
+    }
   }, []);
 
   const startPlayback = useCallback(() => {
     if (!audioContextRef.current || !masterGainRef.current) return;
-    stopPlayback();
+    
     const context = audioContextRef.current;
     if (context.state === 'suspended') context.resume();
     
+    // Stop any existing playback before starting new one
+    stopPlayback();
+
     const soloTrack = tracks.find(t => t.isSolo);
     const tracksToPlay = soloTrack ? [soloTrack] : tracks.filter(t => !t.isMuted);
 
@@ -610,23 +633,26 @@ function MusicDonContent() {
                 source.connect(trackGainNode);
                 const offset = Math.max(0, currentTime - clip.start);
                 const duration = clip.end - (clip.start + offset);
-                if (duration > 0) { source.start(0, offset, duration); newSources.push(source); }
+                if (duration > 0) { 
+                    source.start(0, offset, duration); 
+                    newSources.push(source); 
+                }
             }
         });
     });
-
+    
     playingSourcesRef.current = newSources;
     playbackStartTimeRef.current = context.currentTime;
-    pausedTimeRef.current = currentTime;
+    playbackStartOffsetRef.current = currentTime;
 
     const animate = () => {
         if (!audioContextRef.current) return;
         const elapsedTime = audioContextRef.current.currentTime - playbackStartTimeRef.current;
-        const newCurrentTime = pausedTimeRef.current + elapsedTime;
+        const newCurrentTime = playbackStartOffsetRef.current + elapsedTime;
+
         if (newCurrentTime >= totalDuration) {
             setIsPlaying(false);
             setCurrentTime(0);
-            stopPlayback();
             return;
         }
         setCurrentTime(newCurrentTime);
@@ -638,20 +664,34 @@ function MusicDonContent() {
 
   }, [tracks, currentTime, totalDuration, stopPlayback, drawVisualizer]);
   
-  const handlePlayPause = () => setIsPlaying(prev => !prev);
+  const handlePlayPause = () => {
+    if (audioContextRef.current?.state === 'suspended') {
+        audioContextRef.current.resume();
+    }
+    setIsPlaying(prev => !prev);
+  }
 
   useEffect(() => {
-    if(isPlaying) startPlayback();
-    else stopPlayback();
-  }, [isPlaying, startPlayback, stopPlayback]);
+    if(isPlaying) {
+      startPlayback();
+    } else {
+      stopPlayback();
+    }
+    drawVisualizer();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isPlaying]);
 
   const handleSeek = (newTime: number) => {
-    const wasPlaying = isPlaying;
-    if (wasPlaying) setIsPlaying(false);
     const clampedTime = Math.max(0, Math.min(newTime, totalDuration));
-    setCurrentTime(clampedTime);
-    pausedTimeRef.current = clampedTime;
-    if(wasPlaying) setTimeout(() => setIsPlaying(true), 0);
+    if (isPlaying) {
+        // To seek while playing, we stop, set time, and restart
+        setIsPlaying(false); // This will trigger stopPlayback via useEffect
+        setCurrentTime(clampedTime);
+        // Use a timeout to allow state to update before restarting
+        setTimeout(() => setIsPlaying(true), 0);
+    } else {
+        setCurrentTime(clampedTime);
+    }
   };
 
   const handleTimelineClick = (e: ReactMouseEvent) => {
@@ -730,7 +770,7 @@ function MusicDonContent() {
         </CardContent>
       </Card>
 
-      <div className="flex-grow flex gap-4">
+      <div className="flex-grow flex gap-4 overflow-hidden">
         <div className="w-72 flex flex-col gap-2">
           {tracks.map((track) => (
               <Card 
@@ -785,7 +825,7 @@ function MusicDonContent() {
         </Card>
       </div>
 
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid grid-cols-2 gap-4 mt-4">
          <Card className="bg-card/80">
                <CardHeader><CardTitle className="flex items-center gap-2 text-lg"><Music4 /> AI Auto-Tune</CardTitle></CardHeader>
               <CardContent className="space-y-4">
