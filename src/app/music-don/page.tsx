@@ -123,6 +123,8 @@ function MusicDonContent() {
   const bassFilterRef = useRef<BiquadFilterNode | null>(null);
   const midFilterRef = useRef<BiquadFilterNode | null>(null);
   const trebleFilterRef = useRef<BiquadFilterNode | null>(null);
+  const analyserRef = useRef<AnalyserNode | null>(null);
+  const visualizerCanvasRef = useRef<HTMLCanvasElement | null>(null);
   
   // Undo/Redo State
   const [history, setHistory] = useState<EditorState[]>([]);
@@ -214,11 +216,16 @@ function MusicDonContent() {
     trebleFilterRef.current.type = 'highshelf';
     trebleFilterRef.current.frequency.value = 4000;
     
-    // Connect EQ chain: bass -> mid -> treble -> masterGain -> destination
+    // Setup Analyser for Visualizer
+    analyserRef.current = context.createAnalyser();
+    analyserRef.current.fftSize = 2048;
+
+    // Connect EQ chain: bass -> mid -> treble -> masterGain -> analyser -> destination
     bassFilterRef.current.connect(midFilterRef.current);
     midFilterRef.current.connect(trebleFilterRef.current);
     trebleFilterRef.current.connect(masterGainRef.current);
-    masterGainRef.current.connect(context.destination);
+    masterGainRef.current.connect(analyserRef.current);
+    analyserRef.current.connect(context.destination);
     
     const handleKeyDown = (e: KeyboardEvent) => {
         if((e.key === 'Delete' || e.key === 'Backspace') && selectedClipId) {
@@ -663,6 +670,57 @@ function MusicDonContent() {
       recordHistory();
   }
 
+  const drawVisualizer = useCallback(() => {
+    if (!isPlaying || !analyserRef.current || !visualizerCanvasRef.current) return;
+    
+    const analyser = analyserRef.current;
+    const canvas = visualizerCanvasRef.current;
+    const canvasCtx = canvas.getContext('2d');
+    if (!canvasCtx) return;
+
+    const bufferLength = analyser.frequencyBinCount;
+    const dataArray = new Uint8Array(bufferLength);
+
+    canvasCtx.clearRect(0, 0, canvas.width, canvas.height);
+    
+    const draw = () => {
+        if (!isPlaying) {
+            canvasCtx.clearRect(0, 0, canvas.width, canvas.height);
+            return;
+        }
+
+        animationFrameRef.current = requestAnimationFrame(draw);
+        analyser.getByteTimeDomainData(dataArray);
+
+        canvasCtx.fillStyle = 'hsl(var(--card))';
+        canvasCtx.fillRect(0, 0, canvas.width, canvas.height);
+        canvasCtx.lineWidth = 2;
+        canvasCtx.strokeStyle = 'hsl(var(--primary))';
+        canvasCtx.beginPath();
+
+        const sliceWidth = canvas.width * 1.0 / bufferLength;
+        let x = 0;
+
+        for (let i = 0; i < bufferLength; i++) {
+            const v = dataArray[i] / 128.0;
+            const y = v * canvas.height / 2;
+
+            if (i === 0) {
+                canvasCtx.moveTo(x, y);
+            } else {
+                canvasCtx.lineTo(x, y);
+            }
+            x += sliceWidth;
+        }
+
+        canvasCtx.lineTo(canvas.width, canvas.height / 2);
+        canvasCtx.stroke();
+    };
+
+    draw();
+
+  }, [isPlaying]);
+
   const updatePlayhead = useCallback(() => {
     if (isPlaying && audioContextRef.current) {
         const elapsedTime = audioContextRef.current.currentTime - playbackStartTimeRef.current;
@@ -715,6 +773,7 @@ function MusicDonContent() {
     });
 
     animationFrameRef.current = requestAnimationFrame(updatePlayhead);
+    drawVisualizer();
   };
   
   const handlePause = () => {
@@ -991,41 +1050,46 @@ function MusicDonContent() {
           </Card>
           <Card className="bg-card/80">
              <CardHeader>
-                <CardTitle className="flex items-center gap-2 text-lg"><SlidersHorizontal/> Professional DJ Equalizer</CardTitle>
+                <CardTitle className="flex items-center gap-2 text-lg"><SlidersHorizontal/> Master Output</CardTitle>
              </CardHeader>
-            <CardContent className="p-4 flex justify-around items-center h-48">
-                  <div className="flex flex-col items-center gap-2">
-                     <Label>Bass</Label>
-                     <Slider
-                        orientation="vertical"
-                        value={[eq.bass]}
-                        onValueChange={(v) => handleEqChange('bass', v[0])}
-                        min={-10} max={10} step={1}
-                        className="h-32"
-                     />
-                     <span className="text-xs font-mono">{eq.bass.toFixed(1)} dB</span>
+            <CardContent className="p-4 flex gap-4 h-48">
+                  <div className="flex-grow">
+                      <canvas ref={visualizerCanvasRef} className="w-full h-full bg-card rounded-md"></canvas>
                   </div>
-                   <div className="flex flex-col items-center gap-2">
-                     <Label>Mid</Label>
-                     <Slider
-                        orientation="vertical"
-                        value={[eq.mid]}
-                        onValueChange={(v) => handleEqChange('mid', v[0])}
-                         min={-10} max={10} step={1}
-                        className="h-32"
-                     />
-                     <span className="text-xs font-mono">{eq.mid.toFixed(1)} dB</span>
-                  </div>
-                   <div className="flex flex-col items-center gap-2">
-                     <Label>Treble</Label>
-                     <Slider
-                        orientation="vertical"
-                        value={[eq.treble]}
-                        onValueChange={(v) => handleEqChange('treble', v[0])}
-                         min={-10} max={10} step={1}
-                        className="h-32"
-                     />
-                     <span className="text-xs font-mono">{eq.treble.toFixed(1)} dB</span>
+                  <div className="flex justify-around items-center gap-4">
+                      <div className="flex flex-col items-center gap-2">
+                        <Label>Bass</Label>
+                        <Slider
+                            orientation="vertical"
+                            value={[eq.bass]}
+                            onValueChange={(v) => handleEqChange('bass', v[0])}
+                            min={-10} max={10} step={1}
+                            className="h-32"
+                        />
+                        <span className="text-xs font-mono">{eq.bass.toFixed(1)} dB</span>
+                      </div>
+                      <div className="flex flex-col items-center gap-2">
+                        <Label>Mid</Label>
+                        <Slider
+                            orientation="vertical"
+                            value={[eq.mid]}
+                            onValueChange={(v) => handleEqChange('mid', v[0])}
+                            min={-10} max={10} step={1}
+                            className="h-32"
+                        />
+                        <span className="text-xs font-mono">{eq.mid.toFixed(1)} dB</span>
+                      </div>
+                      <div className="flex flex-col items-center gap-2">
+                        <Label>Treble</Label>
+                        <Slider
+                            orientation="vertical"
+                            value={[eq.treble]}
+                            onValueChange={(v) => handleEqChange('treble', v[0])}
+                            min={-10} max={10} step={1}
+                            className="h-32"
+                        />
+                        <span className="text-xs font-mono">{eq.treble.toFixed(1)} dB</span>
+                      </div>
                   </div>
             </CardContent>
           </Card>
