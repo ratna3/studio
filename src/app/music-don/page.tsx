@@ -303,7 +303,7 @@ function MusicDonContent() {
     highPassFilterRef.current.connect(lowPassFilterRef.current);
     lowPassFilterRef.current.connect(context.destination);
 
-    masterGainRef.current.connect(reverbGainRef.current);
+    lowPassFilterRef.current.connect(reverbGainRef.current);
     reverbGainRef.current.connect(reverbNodeRef.current);
     reverbNodeRef.current.connect(context.destination);
     
@@ -666,7 +666,7 @@ function MusicDonContent() {
                 const duration = clip.end - clip.start - offset;
 
                 if (duration > 0) {
-                    source.start(context.currentTime, offset);
+                    source.start(0, offset);
                     playingSourcesRef.current.set(clip.id, source);
                 }
             }
@@ -677,7 +677,7 @@ function MusicDonContent() {
     playbackStartOffsetRef.current = currentTime;
 
     const animate = () => {
-      if (!audioContextRef.current) return;
+      if (!audioContextRef.current || !isPlaying) return;
       const elapsedTime = audioContextRef.current.currentTime - playbackStartTimeRef.current;
       const newCurrentTime = playbackStartOffsetRef.current + elapsedTime;
 
@@ -690,8 +690,10 @@ function MusicDonContent() {
       animationFrameRef.current = requestAnimationFrame(animate);
     };
     
-    animationFrameRef.current = requestAnimationFrame(animate);
-  }, [tracks, currentTime, totalDuration, stopPlayback]);
+    if (isPlaying) {
+      animationFrameRef.current = requestAnimationFrame(animate);
+    }
+  }, [tracks, currentTime, totalDuration, stopPlayback, isPlaying]);
   
   const handlePlayPause = () => {
     setIsPlaying(prev => !prev);
