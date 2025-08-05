@@ -301,8 +301,11 @@ function MusicDonContent() {
 
     masterGainRef.current.connect(highPassFilterRef.current);
     highPassFilterRef.current.connect(lowPassFilterRef.current);
+    
+    // Dry path
     lowPassFilterRef.current.connect(context.destination);
-
+    
+    // Wet path (reverb)
     lowPassFilterRef.current.connect(reverbGainRef.current);
     reverbGainRef.current.connect(reverbNodeRef.current);
     reverbNodeRef.current.connect(context.destination);
@@ -651,6 +654,9 @@ function MusicDonContent() {
     const soloTrack = tracks.find(t => t.isSolo);
     const tracksToPlay = soloTrack ? [soloTrack] : tracks.filter(t => !t.isMuted);
     
+    playbackStartTimeRef.current = context.currentTime;
+    playbackStartOffsetRef.current = currentTime;
+
     tracksToPlay.forEach(track => {
         const trackGainNode = context.createGain();
         trackGainNode.gain.value = track.volume / 100;
@@ -673,11 +679,8 @@ function MusicDonContent() {
         });
     });
     
-    playbackStartTimeRef.current = context.currentTime;
-    playbackStartOffsetRef.current = currentTime;
-
     const animate = () => {
-      if (!audioContextRef.current || !isPlaying) return;
+      if (!audioContextRef.current) return;
       const elapsedTime = audioContextRef.current.currentTime - playbackStartTimeRef.current;
       const newCurrentTime = playbackStartOffsetRef.current + elapsedTime;
 
@@ -690,10 +693,9 @@ function MusicDonContent() {
       animationFrameRef.current = requestAnimationFrame(animate);
     };
     
-    if (isPlaying) {
-      animationFrameRef.current = requestAnimationFrame(animate);
-    }
-  }, [tracks, currentTime, totalDuration, stopPlayback, isPlaying]);
+    animationFrameRef.current = requestAnimationFrame(animate);
+
+  }, [tracks, currentTime, totalDuration, stopPlayback]);
   
   const handlePlayPause = () => {
     setIsPlaying(prev => !prev);
