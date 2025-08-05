@@ -290,6 +290,7 @@ function MusicDonContent() {
     reverbGainRef.current = context.createGain();
     reverbGainRef.current.gain.value = mastering.reverb;
     
+    // Create a simple impulse response for reverb
     const impulseResponse = context.createBuffer(2, context.sampleRate * 2, context.sampleRate);
     for (let i = 0; i < 2; i++) {
         const channelData = impulseResponse.getChannelData(i);
@@ -299,9 +300,10 @@ function MusicDonContent() {
     }
     reverbNodeRef.current.buffer = impulseResponse;
 
+    // Set up the audio graph
     masterGainRef.current.connect(highPassFilterRef.current);
     highPassFilterRef.current.connect(lowPassFilterRef.current);
-    
+
     // Dry path
     lowPassFilterRef.current.connect(context.destination);
     
@@ -654,7 +656,8 @@ function MusicDonContent() {
     const soloTrack = tracks.find(t => t.isSolo);
     const tracksToPlay = soloTrack ? [soloTrack] : tracks.filter(t => !t.isMuted);
     
-    playbackStartTimeRef.current = context.currentTime;
+    const startTime = context.currentTime;
+    playbackStartTimeRef.current = startTime;
     playbackStartOffsetRef.current = currentTime;
 
     tracksToPlay.forEach(track => {
@@ -672,7 +675,7 @@ function MusicDonContent() {
                 const duration = clip.end - clip.start - offset;
 
                 if (duration > 0) {
-                    source.start(0, offset);
+                    source.start(startTime, offset);
                     playingSourcesRef.current.set(clip.id, source);
                 }
             }
@@ -680,13 +683,14 @@ function MusicDonContent() {
     });
     
     const animate = () => {
-      if (!audioContextRef.current) return;
+      if (!audioContextRef.current || !isPlaying) return;
       const elapsedTime = audioContextRef.current.currentTime - playbackStartTimeRef.current;
       const newCurrentTime = playbackStartOffsetRef.current + elapsedTime;
 
       if (newCurrentTime >= totalDuration) {
           setIsPlaying(false);
           setCurrentTime(0);
+          stopPlayback();
           return;
       }
       setCurrentTime(newCurrentTime);
@@ -695,7 +699,7 @@ function MusicDonContent() {
     
     animationFrameRef.current = requestAnimationFrame(animate);
 
-  }, [tracks, currentTime, totalDuration, stopPlayback]);
+  }, [tracks, currentTime, totalDuration, stopPlayback, isPlaying]);
   
   const handlePlayPause = () => {
     setIsPlaying(prev => !prev);
@@ -717,6 +721,7 @@ function MusicDonContent() {
     setCurrentTime(clampedTime);
     
     if(wasPlaying) {
+      // Use a timeout to allow state to update before restarting playback
       setTimeout(() => setIsPlaying(true), 0);
     }
   };
