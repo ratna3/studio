@@ -179,8 +179,10 @@ function MusicDonContent() {
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
 
-  const playingSourcesRef = useRef<AudioBufferSourceNode[]>([]);
+  const playingSourcesRef = useRef<Map<string, AudioBufferSourceNode>>(new Map());
   const animationFrameRef = useRef<number>();
+  const playbackStartTimeRef = useRef(0);
+  const playbackStartOffsetRef = useRef(0);
   
   const [autotuneKey, setAutotuneKey] = useState('C');
   const [autotuneScale, setAutotuneScale] = useState('Major');
@@ -274,7 +276,6 @@ function MusicDonContent() {
     const context = new (window.AudioContext || (window as any).webkitAudioContext)();
     audioContextRef.current = context;
 
-    // Create all the nodes
     masterGainRef.current = context.createGain();
     
     highPassFilterRef.current = context.createBiquadFilter();
@@ -289,7 +290,6 @@ function MusicDonContent() {
     reverbGainRef.current = context.createGain();
     reverbGainRef.current.gain.value = mastering.reverb;
     
-    // Create a dummy impulse response for the reverb
     const impulseResponse = context.createBuffer(2, context.sampleRate * 2, context.sampleRate);
     for (let i = 0; i < 2; i++) {
         const channelData = impulseResponse.getChannelData(i);
@@ -299,14 +299,11 @@ function MusicDonContent() {
     }
     reverbNodeRef.current.buffer = impulseResponse;
 
-    // --- Correct Audio Routing ---
-    // Dry Signal Path
     masterGainRef.current.connect(highPassFilterRef.current);
     highPassFilterRef.current.connect(lowPassFilterRef.current);
     lowPassFilterRef.current.connect(context.destination);
 
-    // Wet (Reverb) Signal Path
-    lowPassFilterRef.current.connect(reverbGainRef.current);
+    masterGainRef.current.connect(reverbGainRef.current);
     reverbGainRef.current.connect(reverbNodeRef.current);
     reverbNodeRef.current.connect(context.destination);
     
@@ -336,10 +333,11 @@ function MusicDonContent() {
     recordHistory();
 
     return () => {
-        audioContextRef.current?.close();
-        if(animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current);
-        window.removeEventListener('keydown', handleKeyDown);
-        window.removeEventListener('click', handleClick);
+      stopPlayback();
+      audioContextRef.current?.close();
+      if(animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current);
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('click', handleClick);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -348,10 +346,13 @@ function MusicDonContent() {
   const handleMasteringChange = (param: keyof typeof mastering, value: number) => {
     setMastering(prev => ({ ...prev, [param]: value }));
 
-    if (param === 'masterGain' && masterGainRef.current) masterGainRef.current.gain.value = value / 100;
-    else if (param === 'lowPass' && lowPassFilterRef.current) lowPassFilterRef.current.frequency.value = value;
-    else if (param === 'highPass' && highPassFilterRef.current) highPassFilterRef.current.frequency.value = value;
-    else if (param === 'reverb' && reverbGainRef.current) reverbGainRef.current.gain.value = value;
+    if (!audioContextRef.current) return;
+    const { currentTime } = audioContextRef.current;
+
+    if (param === 'masterGain' && masterGainRef.current) masterGainRef.current.gain.setTargetAtTime(value / 100, currentTime, 0.01);
+    else if (param === 'lowPass' && lowPassFilterRef.current) lowPassFilterRef.current.frequency.setTargetAtTime(value, currentTime, 0.01);
+    else if (param === 'highPass' && highPassFilterRef.current) highPassFilterRef.current.frequency.setTargetAtTime(value, currentTime, 0.01);
+    else if (param === 'reverb' && reverbGainRef.current) reverbGainRef.current.gain.setTargetAtTime(value, currentTime, 0.01);
   };
 
   const loadAudioToBuffer = async (url: string): Promise<AudioBuffer | undefined> => {
@@ -628,9 +629,9 @@ function MusicDonContent() {
 
   const stopPlayback = useCallback(() => {
     playingSourcesRef.current.forEach(source => {
-        try { source.stop(0); } catch (e) {}
+        try { source.stop(0); source.disconnect(); } catch (e) {}
     });
-    playingSourcesRef.current = [];
+    playingSourcesRef.current.clear();
     if (animationFrameRef.current) {
         cancelAnimationFrame(animationFrameRef.current);
         animationFrameRef.current = undefined;
@@ -649,8 +650,6 @@ function MusicDonContent() {
 
     const soloTrack = tracks.find(t => t.isSolo);
     const tracksToPlay = soloTrack ? [soloTrack] : tracks.filter(t => !t.isMuted);
-
-    const newSources: AudioBufferSourceNode[] = [];
     
     tracksToPlay.forEach(track => {
         const trackGainNode = context.createGain();
@@ -668,20 +667,19 @@ function MusicDonContent() {
 
                 if (duration > 0) {
                     source.start(context.currentTime, offset);
-                    newSources.push(source);
+                    playingSourcesRef.current.set(clip.id, source);
                 }
             }
         });
     });
     
-    playingSourcesRef.current = newSources;
-    const playbackStartTime = context.currentTime;
-    const playbackStartOffset = currentTime;
+    playbackStartTimeRef.current = context.currentTime;
+    playbackStartOffsetRef.current = currentTime;
 
     const animate = () => {
       if (!audioContextRef.current) return;
-      const elapsedTime = context.currentTime - playbackStartTime;
-      const newCurrentTime = playbackStartOffset + elapsedTime;
+      const elapsedTime = audioContextRef.current.currentTime - playbackStartTimeRef.current;
+      const newCurrentTime = playbackStartOffsetRef.current + elapsedTime;
 
       if (newCurrentTime >= totalDuration) {
           setIsPlaying(false);
