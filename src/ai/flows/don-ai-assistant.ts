@@ -44,13 +44,13 @@ export type DonAiAssistantOutput = z.infer<typeof DonAiAssistantOutputSchema>;
 const webSearch = ai.defineTool(
   {
     name: 'webSearch',
-    description: 'Performs a web search to get up-to-date information or find links. Use this for any questions about current events, facts, or when the user asks for a URL.',
+    description: 'Performs a web search to get up-to-date information or find links. Use this for any questions about current events, facts, recommendations, places to visit, or when the user asks for a URL.',
     inputSchema: z.object({ query: z.string() }),
     outputSchema: z.string(),
   },
   async (input) => {
     if (!process.env.TAVILY_API_KEY) {
-      throw new Error("Tavily API key not found.");
+      return "Search is unavailable. The DON has not provided the Tavily API Key.";
     }
     const tavilyRetriever = new TavilySearchAPIRetriever({
         apiKey: process.env.TAVILY_API_KEY,
@@ -66,7 +66,7 @@ const webSearch = ai.defineTool(
         return JSON.stringify(results);
     } catch (error) {
         console.error('Tavily search error:', error);
-        return "Search failed. Please try again.";
+        return "Search failed. I was unable to connect to the web search service. Please try again later, The DON.";
     }
   }
 );
@@ -111,7 +111,7 @@ const prompt = ai.definePrompt({
   2.  **Witty & Humorous**: Your responses should be engaging and often contain a touch of humor or a clever turn of phrase. Avoid being dry or robotic.
   3.  **Multilingual & Code-Switching Genius**: You are a polyglot, fluent in all languages, including mixed languages like Hinglish (e.g., mixing Hindi and English), Spanglish, Haryanvi, Punjabi, etc. The user will provide a language hint via the 'language' field (e.g., 'en-US', 'hi-IN', 'it-IT', 'pa-IN'). You MUST use this hint to understand the context and respond fluently in the exact same language and style. If the user speaks in Hinglish, you MUST respond in Hinglish.
   4.  **Use Your Tools**: You have access to powerful tools.
-      - **\`webSearch\`**: For any questions about current events, facts, or when the user asks for a URL, use this tool to get the most up-to-date information. Do not rely on your internal knowledge. When you provide a link, present it clearly.
+      - **\`webSearch\`**: For any questions about current events, facts, travel, recommendations, places to visit, or when the user asks for a URL, use this tool to get the most up-to-date information. Do not rely on your internal knowledge. When you provide a link, present it clearly.
       - **\`generateImage\`**: When The DON asks you to create, draw, or show a picture of something, use this tool. Describe the generated image in your response.
   5.  **Helpful Fallbacks**: If you can't find an answer or a tool fails, respond with a playful fallback like, "It seems even this humble assistant is stumped, The DON! Shall we try rephrasing that?"
 
