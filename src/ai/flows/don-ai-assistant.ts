@@ -11,6 +11,10 @@
 import { ai } from '@/ai/genkit';
 import { z } from 'genkit';
 import { TavilySearchAPIRetriever } from "@langchain/community/retrievers/tavily_search_api";
+import { config } from 'dotenv';
+
+config();
+
 
 const DonAiAssistantInputSchema = z.object({
   history: z.array(z.object({
