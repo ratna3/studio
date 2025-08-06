@@ -5,7 +5,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Mic, MicOff, Bot, User, Globe } from 'lucide-react';
+import { Mic, MicOff, Bot, User, Globe, Paperclip, SendHorizonal, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { donAiAssistant } from '@/ai/flows/don-ai-assistant';
 import { useToast } from '@/hooks/use-toast';
@@ -19,10 +19,20 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Textarea } from '@/components/ui/textarea';
+import Image from 'next/image';
+
+type MessagePart = {
+    text?: string;
+    media?: {
+        url: string;
+        contentType?: string;
+    }
+}
 
 type Message = {
   role: 'user' | 'model';
-  content: string;
+  content: MessagePart[];
 };
 
 type AssistantStatus = 'idle' | 'listening' | 'processing' | 'speaking';
@@ -41,16 +51,19 @@ function DonAiAssistantContent() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [status, setStatus] = useState<AssistantStatus>('idle');
   const [transcript, setTranscript] = useState('');
+  const [inputText, setInputText] = useState('');
   const [selectedLang, setSelectedLang] = useState('en-US');
+  const [attachment, setAttachment] = useState<{url: string, type: string} | null>(null);
+
   const { toast } = useToast();
   const recognitionRef = useRef<SpeechRecognition | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const startGreeting = "I’m not Don—You’re the DON, because you have the power to use me! Let’s get started.";
 
   // Function to speak text
   const speak = (text: string, lang: string) => {
     return new Promise<void>((resolve) => {
-      // Cancel any previous speech
       speechSynthesis.cancel();
       
       const utterance = new SpeechSynthesisUtterance(text);
@@ -62,55 +75,71 @@ function DonAiAssistantContent() {
       };
       utterance.onerror = (event) => {
         console.error("SpeechSynthesis Error:", event.error);
+        toast({ variant: 'destructive', title: "Speech Error", description: "Could not play the assistant's voice."});
         setStatus('idle');
-        resolve(); // Resolve even on error to not block the flow
+        resolve();
       }
       speechSynthesis.speak(utterance);
     });
   };
+  
+  const handleAiResponse = async (userMessage: MessagePart[], lang: string) => {
+      setStatus('processing');
+      const newMessages: Message[] = [...messages, { role: 'user', content: userMessage }];
+      setMessages(newMessages);
 
-  const handleAiResponse = async (userMessage: string, lang: string) => {
-    setStatus('processing');
-    const newMessages: Message[] = [...messages, { role: 'user', content: userMessage }];
-    setMessages(newMessages);
+      try {
+          const historyForApi = newMessages.map(msg => ({
+              ...msg,
+              content: msg.content.map(part => {
+                  // Only include parts with content.
+                  const newPart: any = {};
+                  if (part.text) newPart.text = part.text;
+                  if (part.media) newPart.media = part.media;
+                  return newPart;
+              }).filter(p => Object.keys(p).length > 0)
+          }));
 
-    try {
-      const result = await donAiAssistant({
-        history: newMessages,
-        language: lang,
-      });
-      
-      const aiResponse = result.response;
-      setMessages(prev => [...prev, { role: 'model', content: aiResponse }]);
-      await speak(aiResponse, lang);
 
-    } catch (error: any) {
-      console.error("AI Assistant Error:", error);
-      toast({
-        variant: 'destructive',
-        title: 'An error occurred',
-        description: error.message || 'Could not get a response from the assistant.',
-      });
-      const fallback = "It seems even this humble assistant is stumped, The DON! Shall we try rephrasing that?";
-      setMessages(prev => [...prev, { role: 'model', content: fallback }]);
-      await speak(fallback, lang);
-    }
+          const result = await donAiAssistant({
+              history: historyForApi,
+              language: lang,
+          });
+          
+          const aiResponseContent: MessagePart[] = [{text: result.response}];
+          if(result.media?.url) {
+              aiResponseContent.push({ media: result.media });
+          }
+
+          setMessages(prev => [...prev, { role: 'model', content: aiResponseContent }]);
+          await speak(result.response, lang);
+
+      } catch (error: any) {
+          console.error("AI Assistant Error:", error);
+          const errorMessage = error.message || 'Could not get a response from the assistant.';
+          toast({
+              variant: 'destructive',
+              title: 'An error occurred',
+              description: errorMessage,
+          });
+          const fallback = "It seems even this humble assistant is stumped, The DON! Shall we try rephrasing that?";
+          setMessages(prev => [...prev, { role: 'model', content: [{text: fallback}] }]);
+          await speak(fallback, lang);
+      } finally {
+        setStatus('idle');
+      }
   };
 
 
   const startConversation = () => {
-    setMessages([{ role: 'model', content: startGreeting }]);
+    setMessages([{ role: 'model', content: [{ text: startGreeting }] }]);
     speak(startGreeting, selectedLang);
   };
 
-  // Start listening
   const handleStartListening = () => {
     if (status !== 'idle' && status !== 'speaking') return;
-
-    // If assistant is speaking, interrupt it.
     if (status === 'speaking') {
         speechSynthesis.cancel();
-        setStatus('idle');
     }
     
     if (messages.length === 0) {
@@ -131,18 +160,16 @@ function DonAiAssistantContent() {
 
     recognition.onstart = () => setStatus('listening');
     recognition.onresult = (event) => {
-      let interimTranscript = '';
       let finalTranscript = '';
       for (let i = event.resultIndex; i < event.results.length; ++i) {
         if (event.results[i].isFinal) {
           finalTranscript += event.results[i][0].transcript;
         } else {
-          interimTranscript += event.results[i][0].transcript;
+          setTranscript(prev => prev + event.results[i][0].transcript);
         }
       }
-      setTranscript(interimTranscript);
       if (finalTranscript) {
-        handleAiResponse(finalTranscript, recognition.lang || 'en-US');
+        handleAiResponse([{text: finalTranscript}], recognition.lang || 'en-US');
         setTranscript('');
       }
     };
@@ -162,14 +189,34 @@ function DonAiAssistantContent() {
   };
 
   useEffect(() => {
-    // Clean up on unmount
     return () => {
-      if (recognitionRef.current) {
-        recognitionRef.current.stop();
-      }
+      if (recognitionRef.current) recognitionRef.current.stop();
       speechSynthesis.cancel();
     };
   }, []);
+  
+  const handleSendMessage = () => {
+    if (!inputText && !attachment) return;
+    const content: MessagePart[] = [];
+    if(inputText) content.push({ text: inputText });
+    if(attachment) content.push({ media: { url: attachment.url, contentType: attachment.type }});
+
+    handleAiResponse(content, selectedLang);
+    setInputText('');
+    setAttachment(null);
+  };
+
+  const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (file) {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const url = e.target?.result as string;
+        setAttachment({ url, type: file.type });
+      };
+      reader.readAsDataURL(file);
+    }
+  };
 
 
   const getStatusText = () => {
@@ -179,13 +226,20 @@ function DonAiAssistantContent() {
       case 'speaking': return 'Speaking...';
       case 'idle':
       default:
-        return messages.length === 0 ? 'Start Conversation' : 'Talk to Don.ai';
+        return messages.length === 0 ? 'Start Conversation' : 'Tap mic or type to talk to Don.ai';
     }
   }
 
   return (
     <div className="flex flex-col flex-grow items-center justify-center animated-gradient-bg px-4 py-24">
-      <Card className="w-full max-w-2xl bg-card/70 card-border-glow h-[70vh] flex flex-col">
+       <input
+          type="file"
+          ref={fileInputRef}
+          onChange={handleFileChange}
+          className="hidden"
+          accept="image/*,application/pdf"
+        />
+      <Card className="w-full max-w-2xl bg-card/70 card-border-glow h-[80vh] flex flex-col">
         <CardHeader className="flex flex-row items-center justify-between">
           <CardTitle className="text-center text-primary neon-glow-primary flex items-center justify-center gap-2">
             <Bot /> Don.ai Assistant
@@ -224,10 +278,15 @@ function DonAiAssistantContent() {
                     >
                       {msg.role === 'model' && <Bot className="w-6 h-6 text-primary flex-shrink-0" />}
                       <div className={cn(
-                          "max-w-md p-3 rounded-lg text-sm",
+                          "max-w-md p-3 rounded-lg text-sm space-y-2",
                           msg.role === 'user' ? 'bg-primary text-primary-foreground' : 'bg-muted'
                       )}>
-                          <p style={{whiteSpace: 'pre-wrap'}} dangerouslySetInnerHTML={{ __html: msg.content.replace(/(https?:\/\/[^\s]+)/g, '<a href="$1" target="_blank" rel="noopener noreferrer" class="underline hover:text-accent">$1</a>') }}/>
+                          {msg.content.map((part, partIndex) => (
+                            <div key={partIndex}>
+                                {part.text && <p style={{whiteSpace: 'pre-wrap'}} dangerouslySetInnerHTML={{ __html: part.text.replace(/(https?:\/\/[^\s]+)/g, '<a href="$1" target="_blank" rel="noopener noreferrer" class="underline hover:text-accent">$1</a>') }}/>}
+                                {part.media?.url && <Image src={part.media.url} width={300} height={300} alt="Assistant media" className="rounded-md mt-2" />}
+                            </div>
+                          ))}
                       </div>
                       {msg.role === 'user' && <User className="w-6 h-6 text-accent flex-shrink-0" />}
                     </motion.div>
@@ -245,13 +304,39 @@ function DonAiAssistantContent() {
           </ScrollArea>
           <div className="flex-shrink-0 pt-4 border-t border-border">
             <div className="flex flex-col items-center gap-2">
-              <Button onClick={handleStartListening} disabled={status === 'processing'} size="lg" className="rounded-full h-16 w-16 p-0 shadow-lg">
-                {status === 'listening' && <Mic className="w-8 h-8 animate-pulse" />}
-                {status === 'processing' && <LoadingSpinner />}
-                {status === 'speaking' && <MicOff className="w-8 h-8" />}
-                {status === 'idle' && <Mic className="w-8 h-8" />}
-              </Button>
-              <p className="text-sm text-muted-foreground">{getStatusText()}</p>
+                <div className="relative w-full">
+                    {attachment && (
+                        <div className="absolute bottom-14 left-2 bg-muted p-1 rounded-md">
+                            <div className="flex items-center gap-2">
+                                <Image src={attachment.url} width={40} height={40} alt="Attachment preview" className="rounded"/>
+                                <Button size="icon" variant="ghost" className="h-6 w-6" onClick={() => setAttachment(null)}><X/></Button>
+                            </div>
+                        </div>
+                    )}
+                    <div className="flex items-center gap-2 w-full">
+                        <Button variant="ghost" size="icon" onClick={() => fileInputRef.current?.click()}><Paperclip/></Button>
+                        <Textarea 
+                            placeholder="Type a message..."
+                            value={inputText}
+                            onChange={(e) => setInputText(e.target.value)}
+                            onKeyDown={(e) => {
+                                if(e.key === 'Enter' && !e.shiftKey) {
+                                    e.preventDefault();
+                                    handleSendMessage();
+                                }
+                            }}
+                            rows={1}
+                            className="max-h-24"
+                        />
+                        <Button size="icon" onClick={handleSendMessage} disabled={status !== 'idle' && status !== 'speaking'}>
+                            {status === 'processing' ? <LoadingSpinner size={20}/> : <SendHorizonal/>}
+                        </Button>
+                        <Button onClick={handleStartListening} disabled={status === 'processing' || status === 'listening'} size="icon">
+                            {status === 'listening' ? <MicOff className="animate-pulse text-destructive" /> : <Mic />}
+                        </Button>
+                    </div>
+                </div>
+              <p className="text-xs text-muted-foreground mt-2">{getStatusText()}</p>
             </div>
           </div>
         </CardContent>

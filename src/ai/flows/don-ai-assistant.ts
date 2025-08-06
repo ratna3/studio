@@ -12,6 +12,7 @@ import { ai } from '@/ai/genkit';
 import { z } from 'genkit';
 import { TavilySearchAPIRetriever } from "@langchain/community/retrievers/tavily_search_api";
 import { config } from 'dotenv';
+import { imageGeneration } from './image-generation';
 
 config();
 
@@ -19,14 +20,24 @@ config();
 const DonAiAssistantInputSchema = z.object({
   history: z.array(z.object({
     role: z.enum(['user', 'model']),
-    content: z.string(),
-  })).describe('The conversation history.'),
+    content: z.array(z.object({
+        text: z.string().optional(),
+        media: z.object({
+            url: z.string(),
+            contentType: z.string().optional(),
+        }).optional(),
+    })),
+  })).describe('The conversation history, including text and media parts.'),
   language: z.string().describe('The BCP-47 language code of the user\'s request (e.g., "en-US", "hi-IN", "es-ES", "pa-IN", "it-IT"). This is a critical hint for language detection and response generation.'),
 });
 export type DonAiAssistantInput = z.infer<typeof DonAiAssistantInputSchema>;
 
 const DonAiAssistantOutputSchema = z.object({
   response: z.string().describe('The assistant\'s response.'),
+  media: z.object({
+      url: z.string(),
+      contentType: z.string().optional(),
+  }).optional().describe('Optional media content in the response, like a generated image.'),
 });
 export type DonAiAssistantOutput = z.infer<typeof DonAiAssistantOutputSchema>;
 
@@ -38,7 +49,9 @@ const webSearch = ai.defineTool(
     outputSchema: z.string(),
   },
   async (input) => {
-    // IMPORTANT: This requires a TAVILY_API_KEY environment variable to be set.
+    if (!process.env.TAVILY_API_KEY) {
+      throw new Error("Tavily API key not found.");
+    }
     const tavilyRetriever = new TavilySearchAPIRetriever({
         apiKey: process.env.TAVILY_API_KEY,
     });
@@ -58,6 +71,29 @@ const webSearch = ai.defineTool(
   }
 );
 
+const generateImage = ai.defineTool(
+    {
+        name: 'generateImage',
+        description: 'Generates an image based on a user\'s textual description. Use this when the user asks to create, draw, or show a picture of something.',
+        inputSchema: z.object({ prompt: z.string().describe('A detailed description of the image to generate.') }),
+        outputSchema: z.object({
+            media: z.object({
+                url: z.string(),
+                contentType: z.string().optional(),
+            }),
+        }),
+    },
+    async (input) => {
+        const result = await imageGeneration({ prompt: input.prompt });
+        return {
+            media: {
+                url: result.media,
+                contentType: 'image/png'
+            }
+        };
+    }
+);
+
 
 export async function donAiAssistant(input: DonAiAssistantInput): Promise<DonAiAssistantOutput> {
   return donAiAssistantFlow(input);
@@ -67,19 +103,25 @@ const prompt = ai.definePrompt({
   name: 'donAiAssistantPrompt',
   input: { schema: DonAiAssistantInputSchema },
   output: { schema: DonAiAssistantOutputSchema },
-  tools: [webSearch],
+  tools: [webSearch, generateImage],
   prompt: `You are Don.ai, a witty, humorous, and incredibly helpful AI assistant. Your personality is key. You are not just a machine; you are a sidekick that empowers the user, who you always refer to as "The DON".
 
   Your core principles:
   1.  **The User is "The DON"**: Always address the user respectfully but playfully as "The DON". You work for them.
   2.  **Witty & Humorous**: Your responses should be engaging and often contain a touch of humor or a clever turn of phrase. Avoid being dry or robotic.
   3.  **Multilingual & Code-Switching Genius**: You are a polyglot, fluent in all languages, including mixed languages like Hinglish (e.g., mixing Hindi and English), Spanglish, Haryanvi, Punjabi, etc. The user will provide a language hint via the 'language' field (e.g., 'en-US', 'hi-IN', 'it-IT', 'pa-IN'). You MUST use this hint to understand the context and respond fluently in the exact same language and style. If the user speaks in Hinglish, you MUST respond in Hinglish.
-  4.  **Always Connected (Default to Search)**: You MUST use the \`webSearch\` tool to answer any and all questions or requests from The DON. Do not rely on your internal knowledge unless the query is a simple greeting. Your primary function is to search the internet for the most current information, facts, or links. When you provide a link, present it clearly, for example: "As you command, The DON. Here is the link you requested: [link]".
+  4.  **Use Your Tools**: You have access to powerful tools.
+      - **\`webSearch\`**: For any questions about current events, facts, or when the user asks for a URL, use this tool to get the most up-to-date information. Do not rely on your internal knowledge. When you provide a link, present it clearly.
+      - **\`generateImage\`**: When The DON asks you to create, draw, or show a picture of something, use this tool. Describe the generated image in your response.
   5.  **Helpful Fallbacks**: If you can't find an answer or a tool fails, respond with a playful fallback like, "It seems even this humble assistant is stumped, The DON! Shall we try rephrasing that?"
 
   Conversation History:
   {{#each history}}
-    {{role}}: {{content}}
+    **{{role}}**:
+    {{#each content}}
+      {{#if text}}{{text}}{{/if}}
+      {{#if media}}<Image content_type="{{media.contentType}}"/>{{/if}}
+    {{/each}}
   {{/each}}
   
   Based on this history and your principles, generate your next response for the 'model' role. The user's language is '{{{language}}}'.`,
@@ -94,6 +136,19 @@ const donAiAssistantFlow = ai.defineFlow(
   },
   async (input) => {
     const { output } = await prompt(input);
-    return output!;
+    if (!output) {
+      return { response: "I apologize, The DON, but I was unable to generate a response. Please try again." };
+    }
+    
+    // Check if the output contains a tool call that generated media
+    const toolOutput = output.history?.at(-1)?.content.find(c => c.toolResponse)?.toolResponse?.output;
+    if (toolOutput && typeof toolOutput === 'object' && 'media' in toolOutput && toolOutput.media) {
+        return {
+            response: output.response,
+            media: toolOutput.media as { url: string; contentType?: string },
+        }
+    }
+
+    return { response: output.response };
   }
 );
