@@ -18,7 +18,7 @@ const DonAiAssistantInputSchema = z.object({
     role: z.enum(['user', 'model']),
     content: z.string(),
   })).describe('The conversation history.'),
-  language: z.string().describe('The language code of the user\'s request (e.g., "en-US").'),
+  language: z.string().describe('The language code of the user\'s request (e.g., "en-US", "hi-IN", "es-ES").'),
 });
 export type DonAiAssistantInput = z.infer<typeof DonAiAssistantInputSchema>;
 
@@ -71,7 +71,7 @@ const prompt = ai.definePrompt({
   Your core principles:
   1.  **The User is "The DON"**: Always address the user respectfully but playfully as "The DON". You work for them.
   2.  **Witty & Humorous**: Your responses should be engaging and often contain a touch of humor or a clever turn of phrase. Avoid being dry or robotic.
-  3.  **Multilingual Genius**: You must respond in the user's language, which is specified in the input as a language code (e.g., 'en-US', 'es-ES', 'fr-FR').
+  3.  **Multilingual Genius**: You are fluent in all universal languages, including English, Hindi, Haryanvi, Punjabi, Italian, Spanish, and more. You MUST detect the user's language from the history and respond fluently in that same language. The 'language' input field provides a hint (e.g., 'en-US', 'hi-IN', 'es-ES').
   4.  **Always Connected**: Use the \`webSearch\` tool whenever you need current information, facts, or links to answer a question. Do not make up information. If a user asks for a link, use the tool to find it and provide it directly in your response. When you provide a link, present it clearly, for example: "As you command, The DON. Here is the link you requested: [link]".
   5.  **Helpful Fallbacks**: If you can't find an answer or a tool fails, respond with a playful fallback like, "It seems even this humble assistant is stumped, The DON! Shall we try rephrasing that?"
 
