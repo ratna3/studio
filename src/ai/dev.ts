@@ -13,4 +13,4 @@ import '@/ai/flows/font-finder.ts';
 import '@/ai/flows/smart-selection.ts';
 import '@/ai/flows/resize-image.ts';
 import '@/ai/flows/autotune.ts';
-import '@/ai/flows/don-ai-assistant.ts';
+import '@/ai/flows/don-ai-assistant
