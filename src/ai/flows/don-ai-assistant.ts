@@ -37,7 +37,7 @@ const DonAiAssistantOutputSchema = z.object({
   media: z.object({
       url: z.string(),
       contentType: z.string().optional(),
-  }).optional().describe('Optional media content in the response, like a generated image.'),
+  }).nullable().optional().describe('Optional media content in the response, like a generated image.'),
 });
 export type DonAiAssistantOutput = z.infer<typeof DonAiAssistantOutputSchema>;
 
