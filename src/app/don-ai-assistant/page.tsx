@@ -5,7 +5,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Mic, MicOff, Bot, User, CornerDownLeft } from 'lucide-react';
+import { Mic, MicOff, Bot, User, Globe } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { donAiAssistant } from '@/ai/flows/don-ai-assistant';
 import { useToast } from '@/hooks/use-toast';
@@ -13,6 +13,12 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { motion, AnimatePresence } from 'framer-motion';
 import { AuthGuard } from '@/components/layout/AuthGuard';
 import { LoadingSpinner } from '@/components/common/LoadingSpinner';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 
 type Message = {
   role: 'user' | 'model';
@@ -21,10 +27,21 @@ type Message = {
 
 type AssistantStatus = 'idle' | 'listening' | 'processing' | 'speaking';
 
+const supportedLanguages = [
+    { code: 'en-US', name: 'English (US)' },
+    { code: 'en-IN', name: 'English (India)' },
+    { code: 'hi-IN', name: 'Hindi' },
+    { code: 'es-ES', name: 'Spanish' },
+    { code: 'fr-FR', name: 'French' },
+    { code: 'it-IT', name: 'Italian' },
+    { code: 'pa-IN', name: 'Punjabi' },
+];
+
 function DonAiAssistantContent() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [status, setStatus] = useState<AssistantStatus>('idle');
   const [transcript, setTranscript] = useState('');
+  const [selectedLang, setSelectedLang] = useState('en-US');
   const { toast } = useToast();
   const recognitionRef = useRef<SpeechRecognition | null>(null);
 
@@ -33,6 +50,9 @@ function DonAiAssistantContent() {
   // Function to speak text
   const speak = (text: string, lang: string) => {
     return new Promise<void>((resolve) => {
+      // Cancel any previous speech
+      speechSynthesis.cancel();
+      
       const utterance = new SpeechSynthesisUtterance(text);
       utterance.lang = lang;
       utterance.onstart = () => setStatus('speaking');
@@ -40,6 +60,11 @@ function DonAiAssistantContent() {
         setStatus('idle');
         resolve();
       };
+      utterance.onerror = (event) => {
+        console.error("SpeechSynthesis Error:", event.error);
+        setStatus('idle');
+        resolve(); // Resolve even on error to not block the flow
+      }
       speechSynthesis.speak(utterance);
     });
   };
@@ -75,12 +100,18 @@ function DonAiAssistantContent() {
 
   const startConversation = () => {
     setMessages([{ role: 'model', content: startGreeting }]);
-    speak(startGreeting, 'en-US');
+    speak(startGreeting, selectedLang);
   };
 
   // Start listening
   const handleStartListening = () => {
-    if (status !== 'idle') return;
+    if (status !== 'idle' && status !== 'speaking') return;
+
+    // If assistant is speaking, interrupt it.
+    if (status === 'speaking') {
+        speechSynthesis.cancel();
+        setStatus('idle');
+    }
     
     if (messages.length === 0) {
         startConversation();
@@ -94,6 +125,7 @@ function DonAiAssistantContent() {
     }
 
     const recognition = new SpeechRecognition();
+    recognition.lang = selectedLang;
     recognition.continuous = false;
     recognition.interimResults = true;
 
@@ -119,7 +151,11 @@ function DonAiAssistantContent() {
       toast({ variant: 'destructive', title: "Recognition Error", description: event.error });
       setStatus('idle');
     };
-    recognition.onend = () => setStatus('idle');
+    recognition.onend = () => {
+        if(status === 'listening') {
+             setStatus('idle');
+        }
+    };
 
     recognition.start();
     recognitionRef.current = recognition;
@@ -150,10 +186,25 @@ function DonAiAssistantContent() {
   return (
     <div className="flex flex-col flex-grow items-center justify-center animated-gradient-bg px-4 py-24">
       <Card className="w-full max-w-2xl bg-card/70 card-border-glow h-[70vh] flex flex-col">
-        <CardHeader>
+        <CardHeader className="flex flex-row items-center justify-between">
           <CardTitle className="text-center text-primary neon-glow-primary flex items-center justify-center gap-2">
             <Bot /> Don.ai Assistant
           </CardTitle>
+           <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="sm">
+                  <Globe className="mr-2 h-4 w-4" />
+                  {supportedLanguages.find(l => l.code === selectedLang)?.name}
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                {supportedLanguages.map(lang => (
+                  <DropdownMenuItem key={lang.code} onClick={() => setSelectedLang(lang.code)}>
+                    {lang.name}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
         </CardHeader>
         <CardContent className="flex-grow flex flex-col gap-4 overflow-hidden">
           <ScrollArea className="flex-grow pr-4">
@@ -194,7 +245,7 @@ function DonAiAssistantContent() {
           </ScrollArea>
           <div className="flex-shrink-0 pt-4 border-t border-border">
             <div className="flex flex-col items-center gap-2">
-              <Button onClick={handleStartListening} disabled={status !== 'idle'} size="lg" className="rounded-full h-16 w-16 p-0 shadow-lg">
+              <Button onClick={handleStartListening} disabled={status === 'processing'} size="lg" className="rounded-full h-16 w-16 p-0 shadow-lg">
                 {status === 'listening' && <Mic className="w-8 h-8 animate-pulse" />}
                 {status === 'processing' && <LoadingSpinner />}
                 {status === 'speaking' && <MicOff className="w-8 h-8" />}
