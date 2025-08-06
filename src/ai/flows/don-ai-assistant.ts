@@ -8,6 +8,8 @@
  * - DonAiAssistantInput - The input type for the assistant.
  * - DonAiAssistantOutput - The return type for the assistant.
  */
+import { config } from 'dotenv';
+config();
 
 import { ai } from '@/ai/genkit';
 import { z } from 'genkit';
