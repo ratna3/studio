@@ -30,11 +30,6 @@ const DonAiAssistantOutputSchema = z.object({
 });
 export type DonAiAssistantOutput = z.infer<typeof DonAiAssistantOutputSchema>;
 
-// IMPORTANT: This requires a TAVILY_API_KEY environment variable to be set.
-const tavilyRetriever = new TavilySearchAPIRetriever({
-    apiKey: process.env.TAVILY_API_KEY,
-});
-
 const webSearch = ai.defineTool(
   {
     name: 'webSearch',
@@ -43,6 +38,10 @@ const webSearch = ai.defineTool(
     outputSchema: z.string(),
   },
   async (input) => {
+    // IMPORTANT: This requires a TAVILY_API_KEY environment variable to be set.
+    const tavilyRetriever = new TavilySearchAPIRetriever({
+        apiKey: process.env.TAVILY_API_KEY,
+    });
     console.log(`Performing web search for: ${input.query}`);
     try {
         const docs = await tavilyRetriever.getRelevantDocuments(input.query);
