@@ -111,8 +111,10 @@ function DonAiAssistantContent() {
               aiResponseContent.push({ media: result.media });
           }
 
+          const responseForSpeech = result.response.replace(/\*/g, '');
+
           setMessages(prev => [...prev, { role: 'model', content: aiResponseContent }]);
-          await speak(result.response, lang);
+          await speak(responseForSpeech, lang);
 
       } catch (error: any) {
           console.error("AI Assistant Error:", error);
@@ -222,7 +224,7 @@ function DonAiAssistantContent() {
   const getStatusText = () => {
     switch (status) {
       case 'listening': return 'Listening...';
-      case 'processing': return 'The DON is thinking...';
+      case 'processing': return 'Thinking...';
       case 'speaking': return 'Speaking...';
       case 'idle':
       default:
@@ -283,7 +285,7 @@ function DonAiAssistantContent() {
                       )}>
                           {msg.content.map((part, partIndex) => (
                             <div key={partIndex}>
-                                {part.text && <p style={{whiteSpace: 'pre-wrap'}} dangerouslySetInnerHTML={{ __html: part.text.replace(/(https?:\/\/[^\s]+)/g, '<a href="$1" target="_blank" rel="noopener noreferrer" class="underline hover:text-accent">$1</a>') }}/>}
+                                {part.text && <p style={{whiteSpace: 'pre-wrap'}} dangerouslySetInnerHTML={{ __html: part.text.replace(/\*\*(.*?)\*\*/g, '<b>$1</b>').replace(/\*(.*?)\*/g, '<i>$1</i>').replace(/(https?:\/\/[^\s]+)/g, '<a href="$1" target="_blank" rel="noopener noreferrer" class="underline hover:text-accent">$1</a>') }}/>}
                                 {part.media?.url && <Image src={part.media.url} width={300} height={300} alt="Assistant media" className="rounded-md mt-2" />}
                             </div>
                           ))}
