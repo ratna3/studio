@@ -79,11 +79,10 @@ const prompt = ai.definePrompt({
 
   Here is the conversation history:
   {{#each history}}
-    {{#if (eq role 'user')}}User: {{content}}{{/if}}
-    {{#if (eq role 'model')}}Don.ai: {{content}}{{/if}}
+    {{role}}: {{content}}
   {{/each}}
   
-  Based on this history and your principles, generate your next response. The user's language is '{{{language}}}'.`,
+  Based on this history and your principles, generate your next response for the 'model' role. The user's language is '{{{language}}}'.`,
 });
 
 
