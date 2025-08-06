@@ -222,7 +222,7 @@ function DonAiAssistantContent() {
   const getStatusText = () => {
     switch (status) {
       case 'listening': return 'Listening...';
-      case 'processing': return 'Thinking...';
+      case 'processing': return 'The DON is thinking...';
       case 'speaking': return 'Speaking...';
       case 'idle':
       default:
