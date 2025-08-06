@@ -79,7 +79,11 @@ const prompt = ai.definePrompt({
 
   Here is the conversation history:
   {{#each history}}
-    {{role}}: {{content}}
+    {{#if (eq role 'user')}}
+      User: {{content}}
+    {{else}}
+      Model: {{content}}
+    {{/if}}
   {{/each}}
   
   Based on this history and your principles, generate your next response for the 'model' role. The user's language is '{{{language}}}'.`,
@@ -97,3 +101,7 @@ const donAiAssistantFlow = ai.defineFlow(
     return output!;
   }
 );
+
+function eq(a: any, b: any) {
+  return a === b;
+}
