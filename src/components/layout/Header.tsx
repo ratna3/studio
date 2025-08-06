@@ -42,7 +42,8 @@ export const Header = () => {
     pathname.startsWith('/code-don') ||
     pathname.startsWith('/image-don/editor') ||
     pathname.startsWith('/video-don') ||
-    pathname.startsWith('/music-don');
+    pathname.startsWith('/music-don') ||
+    pathname.startsWith('/don-ai-assistant');
 
   useEffect(() => {
     const handleScroll = () => {
@@ -120,6 +121,7 @@ export const Header = () => {
         </Link>
         <nav className="hidden md:flex items-center gap-6">
           <Link href="/#features" className="text-sm hover:text-primary transition-colors duration-300">Features</Link>
+          <Link href="/don-ai-assistant" className="text-sm hover:text-primary transition-colors duration-300">Assistant</Link>
           <Link href="/#ide" className="text-sm hover:text-primary transition-colors duration-300">AI IDE</Link>
           <Link href="/image-don" className="text-sm hover:text-primary transition-colors duration-300">Image Don</Link>
           <Link href="/video-don" className="text-sm hover:text-primary transition-colors duration-300">Video Don</Link>
