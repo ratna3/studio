@@ -73,11 +73,9 @@ function DonAiAssistantContent() {
   const [transcript, setTranscript] = useState('');
   const [inputText, setInputText] = useState('');
   const [selectedLang, setSelectedLang] = useState('en-US');
-  const [attachment, setAttachment] = useState<{url: string, type: string} | null>(null);
 
   const { toast } = useToast();
   const recognitionRef = useRef<SpeechRecognition | null>(null);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const startGreeting = "I’m not Don—You’re the DON, because you have the power to use me! Let’s get started.";
 
@@ -218,32 +216,12 @@ function DonAiAssistantContent() {
   }, []);
   
   const handleSendMessage = () => {
-    if (!inputText && !attachment) return;
-    const content: MessagePart[] = [];
-    if(inputText) content.push({ text: inputText });
-    if(attachment) content.push({ media: { url: attachment.url, contentType: attachment.type }});
-
+    if (!inputText) return;
+    const content: MessagePart[] = [{ text: inputText }];
+    
     handleAiResponse(content, selectedLang);
     setInputText('');
-    setAttachment(null);
   };
-
-  const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (file) {
-      if (file.size > 4 * 1024 * 1024) { // 4MB limit
-          toast({ variant: 'destructive', title: 'File too large', description: 'Please upload files smaller than 4MB.'});
-          return;
-      }
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        const url = e.target?.result as string;
-        setAttachment({ url, type: file.type });
-      };
-      reader.readAsDataURL(file);
-    }
-  };
-
 
   const getStatusText = () => {
     switch (status) {
@@ -274,13 +252,6 @@ function DonAiAssistantContent() {
 
   return (
     <div className="flex flex-col flex-grow items-center justify-center animated-gradient-bg px-4 py-24">
-       <input
-          type="file"
-          ref={fileInputRef}
-          onChange={handleFileChange}
-          className="hidden"
-          accept="image/*,application/pdf"
-        />
       <Card className="w-full max-w-2xl bg-card/70 card-border-glow h-[80vh] flex flex-col">
         <CardHeader className="flex flex-row items-center justify-between">
           <CardTitle className="text-center text-primary neon-glow-primary flex items-center justify-center gap-2">
@@ -353,16 +324,7 @@ function DonAiAssistantContent() {
           <div className="flex-shrink-0 pt-4 border-t border-border">
             <div className="flex flex-col items-center gap-2">
                 <div className="relative w-full">
-                    {attachment && (
-                        <div className="absolute bottom-14 left-2 bg-muted p-1 rounded-md">
-                            <div className="flex items-center gap-2">
-                                <Image src={attachment.url} width={40} height={40} alt="Attachment preview" className="rounded object-cover"/>
-                                <Button size="icon" variant="ghost" className="h-6 w-6" onClick={() => setAttachment(null)}><X className="h-4 w-4"/></Button>
-                            </div>
-                        </div>
-                    )}
                     <div className="flex items-center gap-2 w-full">
-                        <Button variant="ghost" size="icon" onClick={() => fileInputRef.current?.click()}><Paperclip/></Button>
                         <Textarea 
                             placeholder="Type a message..."
                             value={inputText}
@@ -401,5 +363,3 @@ export default function DonAiAssistantPage() {
         </AuthGuard>
     )
 }
-
-    
