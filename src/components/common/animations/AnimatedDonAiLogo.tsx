@@ -49,7 +49,7 @@ export const AnimatedDonAiLogo = ({ className, size = 96 }: { className?: string
         className="absolute inset-[25%] rounded-full bg-primary/50 flex items-center justify-center text-primary-foreground font-bold"
         style={{
           boxShadow: '0 0 20px hsl(var(--primary)), inset 0 0 10px hsl(var(--primary))',
-          fontSize: `${size / 4.5}px`
+          fontSize: `${size / 4}px`
         }}
         animate={{
           scale: [1.05, 0.95, 1.05],
@@ -65,5 +65,3 @@ export const AnimatedDonAiLogo = ({ className, size = 96 }: { className?: string
     </div>
   );
 };
-
-    
