@@ -736,6 +736,17 @@ function MusicDonContent() {
   const handleRewind = () => handleSeek(currentTime - 5);
   const handleFastForward = () => handleSeek(currentTime + 5);
 
+  const urlToDataUri = async (url: string) => {
+    const response = await fetch(url);
+    const blob = await response.blob();
+    return new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onloadend = () => resolve(reader.result as string);
+        reader.onerror = reject;
+        reader.readAsDataURL(blob);
+    });
+  }
+
   const handleApplyAutotune = async () => {
     if (!selectedClipId) { toast({ variant: 'destructive', title: 'No clip selected' }); return; }
     if (!uid) { toast({ variant: 'destructive', title: 'Not Authenticated' }); return; }
@@ -751,7 +762,9 @@ function MusicDonContent() {
     toast({ title: 'Applying AI Auto-Tune...' });
 
     try {
-        const result = await autotuneClip({ audioDataUri: clipToTune.url, key: autotuneKey, scale: autotuneScale, userId: uid });
+        const audioDataUri = await urlToDataUri(clipToTune.url);
+
+        const result = await autotuneClip({ audioDataUri: audioDataUri, key: autotuneKey, scale: autotuneScale, userId: uid });
         if (result.media) {
             const newBuffer = await loadAudioToBuffer(result.media);
             if (!newBuffer) throw new Error("Failed to load tuned audio");

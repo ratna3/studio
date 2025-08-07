@@ -1,3 +1,4 @@
+
 'use server';
 
 /**
@@ -9,13 +10,11 @@
  */
 
 import {ai} from '@/ai/genkit';
-import {googleAI} from '@genkit-ai/googleai';
 import {z} from 'genkit';
-import wav from 'wav';
 import { checkAndIncrementUsage } from '@/lib/firebase';
 
 const AutotuneInputSchema = z.object({
-  audioDataUri: z.string().describe("The source audio as a data URI."),
+  audioDataUri: z.string().describe("The source audio as a data URI that must include a MIME type. Expected format: 'data:<mimetype>;base64,<encoded_data>'."),
   key: z.string().describe("The musical key to tune to (e.g., 'C', 'G#')."),
   scale: z.string().describe("The musical scale (e.g., 'Major', 'Minor')."),
   userId: z.string().optional().describe('The ID of the user making the request.'),
@@ -32,32 +31,6 @@ export async function autotuneClip(input: AutotuneInput): Promise<AutotuneOutput
   return autotuneFlow(input);
 }
 
-async function toWav(
-  pcmData: Buffer,
-  channels = 1,
-  rate = 24000,
-  sampleWidth = 2
-): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const writer = new wav.Writer({
-      channels,
-      sampleRate: rate,
-      bitDepth: sampleWidth * 8,
-    });
-
-    const bufs: any[] = [];
-    writer.on('error', reject);
-    writer.on('data', function (d) {
-      bufs.push(d);
-    });
-    writer.on('end', function () {
-      resolve(Buffer.concat(bufs).toString('base64'));
-    });
-
-    writer.write(pcmData);
-    writer.end();
-  });
-}
 
 const autotuneFlow = ai.defineFlow(
   {
@@ -74,38 +47,35 @@ const autotuneFlow = ai.defineFlow(
       throw new Error(usageCheck.message);
     }
     
-    // This is a creative use of a TTS model to simulate an autotune effect.
-    // It's not a true pitch correction algorithm but an AI interpretation.
+    // This is a creative use of a an image model to process audio.
     const autotunePrompt = `
-      This is a vocal performance.
-      Generate an audio clip of a voice singing a simple melody perfectly in tune
-      to the key of ${key} ${scale}. The vocal should have a clear and smooth character.
+      This is a vocal performance audio clip.
+      Process this audio to correct the pitch and timing according to the key of ${key} ${scale}.
+      Apply a moderate autotune effect, preserving the vocal character but ensuring it is perfectly in tune.
+      Output the processed audio.
     `;
     
-    const { media } = await ai.generate({
-      model: googleAI.model('gemini-2.5-flash-preview-tts'),
-      config: {
-        responseModalities: ['AUDIO'],
-        speechConfig: {
-          voiceConfig: {
-            prebuiltVoiceConfig: { voiceName: 'Algenib' },
-          },
+    const {media} = await ai.generate({
+        model: 'googleai/gemini-2.0-flash-preview-image-generation',
+        prompt: [
+            {text: autotunePrompt},
+            {media: {url: audioDataUri}}
+        ],
+        config: {
+            responseModalities: ['TEXT', 'IMAGE', 'AUDIO'], // Ensure AUDIO modality is requested
         },
-      },
-      prompt: autotunePrompt,
     });
 
-    if (!media) {
-      throw new Error('No media returned from TTS model for autotune');
+    if (!media?.url) {
+      throw new Error('No media returned from the model for autotune');
     }
-
-    const audioBuffer = Buffer.from(
-      media.url.substring(media.url.indexOf(',') + 1),
-      'base64'
-    );
     
+    // The model might not return the correct MIME type, so we force it to audio/wav for consistency
+    const base64Data = media.url.substring(media.url.indexOf(',') + 1);
+    const correctedDataUri = 'data:audio/wav;base64,' + base64Data;
+
     return {
-      media: 'data:audio/wav;base64,' + (await toWav(audioBuffer)),
+      media: correctedDataUri,
     };
   }
 );
