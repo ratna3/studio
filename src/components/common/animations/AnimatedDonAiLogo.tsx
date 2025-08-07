@@ -58,7 +58,7 @@ export const AnimatedDonAiLogo = ({ className }: { className?: string }) => {
           ease: 'easeInOut',
         }}
       >
-        DON
+        <span className="flex items-center justify-center h-full">DON</span>
       </motion.div>
     </div>
   );
