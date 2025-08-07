@@ -31,6 +31,7 @@ type MessagePart = {
 }
 
 type Message = {
+  id: string;
   role: 'user' | 'model';
   content: MessagePart[];
 };
@@ -60,7 +61,7 @@ const supportedLanguages = [
     { code: 'pa-IN', name: 'Punjabi' },
     { code: 'sa-IN', name: 'Sanskrit' },
     { code: 'sat-IN', name: 'Santali' },
-    { code: 'sd-IN', name: 'Sindhi' },
+    { code: 'sd-IN', 'name': 'Sindhi' },
     { code: 'es-ES', name: 'Spanish' },
     { code: 'ta-IN', name: 'Tamil' },
     { code: 'te-IN', name: 'Telugu' },
@@ -103,7 +104,7 @@ function DonAiAssistantContent() {
   
   const handleAiResponse = async (userMessage: MessagePart[], lang: string) => {
       setStatus('processing');
-      const newMessages: Message[] = [...messages, { role: 'user', content: userMessage }];
+      const newMessages: Message[] = [...messages, { id: `user-${Date.now()}`, role: 'user', content: userMessage }];
       setMessages(newMessages);
 
       try {
@@ -120,7 +121,7 @@ function DonAiAssistantContent() {
 
 
           const result = await donAiAssistant({
-              history: historyForApi,
+              history: historyForApi.map(m => ({role: m.role, content: m.content})),
               language: lang,
           });
           
@@ -131,7 +132,7 @@ function DonAiAssistantContent() {
 
           const responseForSpeech = result.response.replace(/\*/g, '');
 
-          setMessages(prev => [...prev, { role: 'model', content: aiResponseContent }]);
+          setMessages(prev => [...prev, { id: `model-${Date.now()}`, role: 'model', content: aiResponseContent }]);
           await speak(responseForSpeech, lang);
 
       } catch (error: any) {
@@ -143,7 +144,7 @@ function DonAiAssistantContent() {
               description: errorMessage,
           });
           const fallback = "It seems even this humble assistant is stumped, The DON! Shall we try rephrasing that?";
-          setMessages(prev => [...prev, { role: 'model', content: [{text: fallback}] }]);
+          setMessages(prev => [...prev, { id: `model-${Date.now()}`, role: 'model', content: [{text: fallback}] }]);
           await speak(fallback, lang);
       } finally {
         setStatus('idle');
@@ -152,7 +153,7 @@ function DonAiAssistantContent() {
 
 
   const startConversation = () => {
-    setMessages([{ role: 'model', content: [{ text: startGreeting }] }]);
+    setMessages([{ id: `model-${Date.now()}`, role: 'model', content: [{ text: startGreeting }] }]);
     speak(startGreeting, selectedLang);
   };
 
@@ -275,11 +276,24 @@ function DonAiAssistantContent() {
         </CardHeader>
         <CardContent className="flex-grow flex flex-col gap-4 overflow-hidden">
           <ScrollArea className="flex-grow pr-4">
+            {messages.length === 0 && (
+                <div className="flex flex-col items-center justify-center h-full text-center">
+                    <motion.div
+                        initial={{ scale: 0.5, opacity: 0 }}
+                        animate={{ scale: 1, opacity: 1 }}
+                        transition={{ type: "spring", stiffness: 260, damping: 20 }}
+                    >
+                        <Bot className="w-24 h-24 text-primary/50 mb-4" />
+                        <h2 className="text-2xl font-bold text-foreground">Hello, DON</h2>
+                        <p className="text-muted-foreground">How can I assist you today?</p>
+                    </motion.div>
+                </div>
+            )}
              <div className="space-y-4">
                <AnimatePresence>
-                {messages.map((msg, index) => (
+                {messages.map((msg) => (
                     <motion.div
-                      key={index}
+                      key={msg.id}
                       initial={{ opacity: 0, y: 10 }}
                       animate={{ opacity: 1, y: 0 }}
                       exit={{ opacity: 0, y: -10 }}
@@ -289,9 +303,9 @@ function DonAiAssistantContent() {
                         msg.role === 'user' ? 'justify-end' : 'justify-start'
                       )}
                     >
-                      {msg.role === 'model' && <Bot className="w-6 h-6 text-primary flex-shrink-0" />}
+                      {msg.role === 'model' && <Bot className="w-6 h-6 text-primary flex-shrink-0 mt-1" />}
                       <div className={cn(
-                          "max-w-md p-3 rounded-lg text-sm space-y-2",
+                          "max-w-md p-3 rounded-lg text-sm space-y-2 shadow-md",
                           msg.role === 'user' ? 'bg-primary text-primary-foreground' : 'bg-muted'
                       )}>
                           {msg.content.map((part, partIndex) => (
@@ -307,7 +321,7 @@ function DonAiAssistantContent() {
                             </div>
                           ))}
                       </div>
-                      {msg.role === 'user' && <User className="w-6 h-6 text-accent flex-shrink-0" />}
+                      {msg.role === 'user' && <User className="w-6 h-6 text-accent flex-shrink-0 mt-1" />}
                     </motion.div>
                 ))}
                 {transcript && (
@@ -338,7 +352,7 @@ function DonAiAssistantContent() {
                             rows={1}
                             className="max-h-24"
                         />
-                        <Button size="icon" onClick={handleSendMessage} disabled={status !== 'idle' && status !== 'speaking'}>
+                        <Button size="icon" onClick={handleSendMessage} disabled={(status !== 'idle' && status !== 'speaking') || !inputText}>
                             {status === 'processing' ? <LoadingSpinner size={20}/> : <SendHorizonal/>}
                         </Button>
                         <Button onClick={handleStartListening} disabled={status === 'processing' || status === 'listening'} size="icon">
@@ -363,3 +377,5 @@ export default function DonAiAssistantPage() {
         </AuthGuard>
     )
 }
+
+  
