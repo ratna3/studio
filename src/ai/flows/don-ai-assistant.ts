@@ -129,7 +129,7 @@ const prompt = ai.definePrompt({
     {{/each}}
   {{/each}}
   
-  Based on this history and your principles, generate your next response for the 'model' role. The user's language is '{{{language}}}'.`,
+  Based on this history and your principles, generate your next response for the 'model' role. The user's language is '{{{language}}}'. **You must respond ONLY in this language.**`,
 });
 
 
