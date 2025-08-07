@@ -283,8 +283,11 @@ function DonAiAssistantContent() {
                         initial={{ scale: 0.5, opacity: 0 }}
                         animate={{ scale: 1, opacity: 1 }}
                         transition={{ type: "spring", stiffness: 260, damping: 20 }}
+                        className="flex flex-col items-center"
                     >
-                        <AnimatedDonAiLogo className="mb-4" />
+                        <div className="flex justify-center mb-4">
+                            <AnimatedDonAiLogo />
+                        </div>
                         <h2 className="text-2xl font-bold text-foreground">Hello, DON</h2>
                         <p className="text-muted-foreground">How can I assist you today?</p>
                     </motion.div>
@@ -380,4 +383,4 @@ export default function DonAiAssistantPage() {
     )
 }
 
-  
+    
