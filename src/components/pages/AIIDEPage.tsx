@@ -19,6 +19,9 @@ import { useAuth } from '@/hooks/useAuth';
 
 type AssistantAction = 'generate' | 'explain' | 'detect';
 
+const GUEST_AI_LIMIT = 5;
+const GUEST_USAGE_KEY = 'guestAiIdeUsage';
+
 const languages = [
   { value: 'javascript', label: 'JavaScript' },
   { value: 'python', label: 'Python' },
@@ -40,9 +43,14 @@ export const AIIDEPage = () => {
 
   const handleRunAction = async (action: AssistantAction) => {
     if (!uid) {
-      toast({ variant: 'destructive', title: 'Not Authenticated', description: 'Please log in to use the AI IDE.' });
-      return;
+        let guestUsage = parseInt(localStorage.getItem(GUEST_USAGE_KEY) || '0', 10);
+        if (guestUsage >= GUEST_AI_LIMIT) {
+            toast({ variant: 'destructive', title: 'Guest Limit Reached', description: 'Please log in to continue using AI features.' });
+            return;
+        }
+        localStorage.setItem(GUEST_USAGE_KEY, (guestUsage + 1).toString());
     }
+
     setLoading(true);
     setActiveAction(action);
     setOutput(null);
@@ -209,6 +217,7 @@ export const AIIDEPage = () => {
                         </div>
                     </div>
                 </div>
+                 <p className="text-xs text-center mt-2 text-muted-foreground">(5 free AI actions per day for guests)</p>
             </CardContent>
         </Card>
       </main>
