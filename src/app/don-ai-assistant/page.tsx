@@ -326,14 +326,13 @@ function DonAiAssistantContent() {
                           {msg.content.map((part, partIndex) => (
                             <div key={partIndex}>
                                 {part.text && <p style={{whiteSpace: 'pre-wrap'}} dangerouslySetInnerHTML={{ __html: formatText(part.text) }}/>}
-                                {part.media?.url && (part.media.contentType?.startsWith('image/') || part.media.url.startsWith('data:image')) &&
+                                {part.media?.url && (part.media.contentType?.startsWith('image/') || part.media.url.startsWith('data:image')) ?
                                   <Image src={part.media.url} width={300} height={300} alt="User media" className="rounded-md mt-2" />
-                                }
-                                {part.media?.url && !part.media.contentType?.startsWith('image/') && !part.media.url.startsWith('data:image') &&
+                                : part.media?.url && (
                                   <a href={part.media.url} target="_blank" rel="noopener noreferrer" className="text-accent underline flex items-center gap-2 mt-2">
                                     <Paperclip className="w-4 h-4"/> Attached File
                                   </a>
-                                }
+                                )}
                             </div>
                           ))}
                       </div>
@@ -402,3 +401,5 @@ export default function DonAiAssistantPage() {
         </AuthGuard>
     )
 }
+
+    
