@@ -138,12 +138,6 @@ function DonAiAssistantContent() {
 
       } catch (error: any) {
           console.error("AI Assistant Error:", error);
-          const errorMessage = error.message || 'Could not get a response from the assistant.';
-          toast({
-              variant: 'destructive',
-              title: 'An error occurred',
-              description: errorMessage,
-          });
           const fallback = "It seems even this humble assistant is stumped, The DON! Shall we try rephrasing that?";
           setMessages(prev => [...prev, { id: `model-${Date.now()}`, role: 'model', content: [{text: fallback}] }]);
           await speak(fallback, lang);
@@ -386,3 +380,4 @@ export default function DonAiAssistantPage() {
     
 
     
+
