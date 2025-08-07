@@ -288,7 +288,7 @@ function DonAiAssistantContent() {
                         <div className="flex justify-center mb-4">
                             <AnimatedDonAiLogo />
                         </div>
-                        <h2 className="text-2xl font-bold text-foreground">Hello, DON</h2>
+                        <h2 className="text-2xl font-bold text-foreground">Hello! DON </h2>
                         <p className="text-muted-foreground">How can I assist you today?</p>
                     </motion.div>
                 </div>
@@ -382,5 +382,7 @@ export default function DonAiAssistantPage() {
         </AuthGuard>
     )
 }
+
+    
 
     
