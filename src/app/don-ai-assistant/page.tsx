@@ -94,8 +94,14 @@ function DonAiAssistantContent() {
         resolve();
       };
       utterance.onerror = (event) => {
-        console.error("SpeechSynthesis Error:", event.error);
-        toast({ variant: 'destructive', title: "Speech Error", description: "Could not play the assistant's voice."});
+        // The "interrupted" error is common if the user speaks again before the utterance finishes.
+        // We don't want to show an error toast for this expected behavior.
+        if (event.error === 'interrupted') {
+          console.log("Speech synthesis interrupted by user.");
+        } else {
+          console.error("SpeechSynthesis Error:", event.error);
+          toast({ variant: 'destructive', title: "Speech Error", description: "Could not play the assistant's voice."});
+        }
         setStatus('idle');
         resolve();
       }
@@ -381,3 +387,6 @@ export default function DonAiAssistantPage() {
 
     
 
+
+
+    
