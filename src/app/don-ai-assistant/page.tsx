@@ -257,7 +257,7 @@ function DonAiAssistantContent() {
       <Card className="w-full max-w-2xl bg-card/70 card-border-glow h-[80vh] flex flex-col">
         <CardHeader className="flex flex-row items-center justify-between">
           <CardTitle className="text-center text-primary neon-glow-primary flex items-center justify-center gap-2">
-            <Bot /> Don.ai Assistant
+            <AnimatedDonAiLogo size={40} /> Don.ai Assistant
           </CardTitle>
            <DropdownMenu>
               <DropdownMenuTrigger asChild>
