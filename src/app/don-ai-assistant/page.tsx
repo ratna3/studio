@@ -252,6 +252,22 @@ function DonAiAssistantContent() {
     }
   }
 
+  const formatText = (text: string = '') => {
+    const linkRegex = /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s]+)/g;
+    
+    let formattedText = text
+      .replace(/\*\*(.*?)\*\*/g, '<b>$1</b>')
+      .replace(/\*(.*?)\*/g, '<i>$1</i>');
+      
+    formattedText = formattedText.replace(linkRegex, (match, text, url1, url2) => {
+        const url = url1 || url2;
+        const linkText = text || url;
+        return `<a href="${url}" target="_blank" rel="noopener noreferrer" class="underline hover:text-accent">${linkText}</a>`;
+    });
+
+    return formattedText;
+  }
+
   return (
     <div className="flex flex-col flex-grow items-center justify-center animated-gradient-bg px-4 py-24">
        <input
@@ -305,7 +321,7 @@ function DonAiAssistantContent() {
                       )}>
                           {msg.content.map((part, partIndex) => (
                             <div key={partIndex}>
-                                {part.text && <p style={{whiteSpace: 'pre-wrap'}} dangerouslySetInnerHTML={{ __html: part.text.replace(/\*\*(.*?)\*\*/g, '<b>$1</b>').replace(/\*(.*?)\*/g, '<i>$1</i>').replace(/(https?:\/\/[^\s]+)/g, '<a href="$1" target="_blank" rel="noopener noreferrer" class="underline hover:text-accent">$1</a>') }}/>}
+                                {part.text && <p style={{whiteSpace: 'pre-wrap'}} dangerouslySetInnerHTML={{ __html: formatText(part.text) }}/>}
                                 {part.media?.url && <Image src={part.media.url} width={300} height={300} alt="Assistant media" className="rounded-md mt-2" />}
                             </div>
                           ))}
