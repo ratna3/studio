@@ -5,7 +5,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Mic, MicOff, Bot, User, Globe, Paperclip, SendHorizonal, X } from 'lucide-react';
+import { Mic, MicOff, Bot, User, Globe, SendHorizonal, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { donAiAssistant } from '@/ai/flows/don-ai-assistant';
 import { useToast } from '@/hooks/use-toast';
@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Textarea } from '@/components/ui/textarea';
 import Image from 'next/image';
+import { AnimatedDonAiLogo } from '@/components/common/animations/AnimatedDonAiLogo';
 
 type MessagePart = {
     text?: string;
@@ -283,7 +284,7 @@ function DonAiAssistantContent() {
                         animate={{ scale: 1, opacity: 1 }}
                         transition={{ type: "spring", stiffness: 260, damping: 20 }}
                     >
-                        <Bot className="w-24 h-24 text-primary/50 mb-4" />
+                        <AnimatedDonAiLogo className="mb-4" />
                         <h2 className="text-2xl font-bold text-foreground">Hello, DON</h2>
                         <p className="text-muted-foreground">How can I assist you today?</p>
                     </motion.div>
@@ -313,11 +314,12 @@ function DonAiAssistantContent() {
                                 {part.text && <p style={{whiteSpace: 'pre-wrap'}} dangerouslySetInnerHTML={{ __html: formatText(part.text) }}/>}
                                 {part.media?.url && (part.media.contentType?.startsWith('image/') || part.media.url.startsWith('data:image')) ?
                                   <Image src={part.media.url} width={300} height={300} alt="User media" className="rounded-md mt-2" />
-                                : part.media?.url && (
+                                : part.media?.url && (part.media.contentType?.startsWith('application/pdf')) ?
                                   <a href={part.media.url} target="_blank" rel="noopener noreferrer" className="text-accent underline flex items-center gap-2 mt-2">
-                                    <Paperclip className="w-4 h-4"/> Attached File
+                                     Attached PDF
                                   </a>
-                                )}
+                                  : null
+                                }
                             </div>
                           ))}
                       </div>
