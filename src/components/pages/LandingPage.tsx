@@ -1,13 +1,21 @@
 import { HeroSection } from "@/components/sections/HeroSection";
 import { FeatureSection, type Feature } from "@/components/sections/FeatureSection";
-import { Code, Image as ImageIcon, Mic, Video } from "lucide-react";
+import { Code, Image as ImageIcon, Mic, Video, Headset } from "lucide-react";
 import Link from "next/link";
 import { AnimatedCode } from "../common/animations/AnimatedCode";
 import { AnimatedImageEditor } from "../common/animations/AnimatedImageEditor";
 import { AnimatedVideoEditor } from "../common/animations/AnimatedVideoEditor";
 import { AnimatedAudioEditor } from "../common/animations/AnimatedAudioEditor";
+import { AnimatedVoiceAssistant } from "../common/animations/AnimatedVoiceAssistant";
 
 const features: Omit<Feature, 'imageUrl' | 'imageHint'>[] = [
+  {
+    icon: <Headset size={32} className="text-primary" />,
+    title: "Don.ai Assistant",
+    description: "Your personal AI sidekick. A witty, multi-lingual voice assistant that can search the web, generate images, and help you with your daily tasks, all with a touch of personality. The DON is always at your service.",
+    link: "/don-ai-assistant",
+    component: <AnimatedVoiceAssistant />
+  },
   {
     icon: <ImageIcon size={32} className="text-primary" />,
     title: "Image Don",
