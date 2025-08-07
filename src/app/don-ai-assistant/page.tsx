@@ -77,7 +77,7 @@ function DonAiAssistantContent() {
 
   const { toast } = useToast();
   const recognitionRef = useRef<SpeechRecognition | null>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const startGreeting = "I’m not Don—You’re the DON, because you have the power to use me! Let’s get started.";
 
@@ -231,6 +231,10 @@ function DonAiAssistantContent() {
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (file) {
+      if (file.size > 4 * 1024 * 1024) { // 4MB limit
+          toast({ variant: 'destructive', title: 'File too large', description: 'Please upload files smaller than 4MB.'});
+          return;
+      }
       const reader = new FileReader();
       reader.onload = (e) => {
         const url = e.target?.result as string;
@@ -322,7 +326,14 @@ function DonAiAssistantContent() {
                           {msg.content.map((part, partIndex) => (
                             <div key={partIndex}>
                                 {part.text && <p style={{whiteSpace: 'pre-wrap'}} dangerouslySetInnerHTML={{ __html: formatText(part.text) }}/>}
-                                {part.media?.url && <Image src={part.media.url} width={300} height={300} alt="Assistant media" className="rounded-md mt-2" />}
+                                {part.media?.url && (part.media.contentType?.startsWith('image/') || part.media.url.startsWith('data:image')) &&
+                                  <Image src={part.media.url} width={300} height={300} alt="User media" className="rounded-md mt-2" />
+                                }
+                                {part.media?.url && !part.media.contentType?.startsWith('image/') && !part.media.url.startsWith('data:image') &&
+                                  <a href={part.media.url} target="_blank" rel="noopener noreferrer" className="text-accent underline flex items-center gap-2 mt-2">
+                                    <Paperclip className="w-4 h-4"/> Attached File
+                                  </a>
+                                }
                             </div>
                           ))}
                       </div>
@@ -346,8 +357,8 @@ function DonAiAssistantContent() {
                     {attachment && (
                         <div className="absolute bottom-14 left-2 bg-muted p-1 rounded-md">
                             <div className="flex items-center gap-2">
-                                <Image src={attachment.url} width={40} height={40} alt="Attachment preview" className="rounded"/>
-                                <Button size="icon" variant="ghost" className="h-6 w-6" onClick={() => setAttachment(null)}><X/></Button>
+                                <Image src={attachment.url} width={40} height={40} alt="Attachment preview" className="rounded object-cover"/>
+                                <Button size="icon" variant="ghost" className="h-6 w-6" onClick={() => setAttachment(null)}><X className="h-4 w-4"/></Button>
                             </div>
                         </div>
                     )}
