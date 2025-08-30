@@ -1,4 +1,3 @@
-
 // src/app/login/page.tsx
 "use client";
 
@@ -11,7 +10,6 @@ import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
 import { motion } from 'framer-motion';
 import { FcGoogle } from 'react-icons/fc';
-import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/hooks/useAuth';
 import { LoadingSpinner } from '@/components/common/LoadingSpinner';
 
@@ -20,7 +18,6 @@ type AuthMode = 'login' | 'signup';
 export default function LoginPage() {
   const [mode, setMode] = useState<AuthMode>('login');
   const [isSigningIn, setIsSigningIn] = useState(false);
-  const { toast } = useToast();
   const { user, userProfile, signIn, loading } = useAuth();
   const router = useRouter();
 
@@ -37,22 +34,9 @@ export default function LoginPage() {
   const handleGoogleSignIn = async () => {
     setIsSigningIn(true);
     try {
-      const signedInUser = await signIn();
-      if (signedInUser) {
-        toast({
-          title: 'Success!',
-          description: 'You have been signed in successfully.',
-        });
-        // The useEffect hook in AuthProvider will handle redirection.
-      } else {
-        throw new Error('Sign in failed');
-      }
+      await signIn();
+      // The useEffect hook in AuthProvider will handle redirection.
     } catch (error) {
-      toast({
-        variant: 'destructive',
-        title: 'Authentication Failed',
-        description: 'Could not sign in with Google. Please try again.',
-      });
       console.error(error);
     } finally {
       setIsSigningIn(false);
@@ -61,10 +45,9 @@ export default function LoginPage() {
   
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    toast({
-      title: 'Coming Soon!',
-      description: 'Email/Password authentication is being implemented.',
-    });
+    // In a real app, you would handle email/password auth here.
+    // For now, we'll just log that it's not implemented.
+    console.log("Email/Password auth is not implemented.");
   }
   
   const handleSkip = () => {
@@ -91,11 +74,11 @@ export default function LoginPage() {
             <form className="space-y-4" onSubmit={handleSubmit}>
               <div className="space-y-2">
                 <Label htmlFor="email">Email</Label>
-                <Input id="email" type="email" placeholder="you@example.com" required />
+                <Input id="email" type="email" placeholder="you@example.com" required disabled />
               </div>
               <div className="space-y-2">
                 <Label htmlFor="password">Password</Label>
-                <Input id="password" type="password" required />
+                <Input id="password" type="password" required disabled />
               </div>
               <Button type="submit" className="w-full" disabled>
                 {mode === 'login' ? 'Login' : 'Create Account'}
