@@ -13,12 +13,6 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { motion, AnimatePresence } from 'framer-motion';
 import { AuthGuard } from '@/components/layout/AuthGuard';
 import { LoadingSpinner } from '@/components/common/LoadingSpinner';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { Textarea } from '@/components/ui/textarea';
 import Image from 'next/image';
 import { AnimatedDonAiLogo } from '@/components/common/animations/AnimatedDonAiLogo';
@@ -39,42 +33,12 @@ type Message = {
 
 type AssistantStatus = 'idle' | 'listening' | 'processing' | 'speaking';
 
-const supportedLanguages = [
-    { code: 'en-US', name: 'English (US)' },
-    { code: 'en-IN', name: 'English (India)' },
-    { code: 'as-IN', name: 'Assamese' },
-    { code: 'bn-IN', name: 'Bengali' },
-    { code: 'brx-IN', name: 'Bodo' },
-    { code: 'doi-IN', name: 'Dogri' },
-    { code: 'fr-FR', name: 'French' },
-    { code: 'gu-IN', name: 'Gujarati' },
-    { code: 'hi-IN', name: 'Hindi' },
-    { code: 'it-IT', name: 'Italian' },
-    { code: 'kn-IN', name: 'Kannada' },
-    { code: 'ks-IN', name: 'Kashmiri' },
-    { code: 'kok-IN', name: 'Konkani' },
-    { code: 'mai-IN', name: 'Maithili' },
-    { code: 'ml-IN', name: 'Malayalam' },
-    { code: 'mni-IN', name: 'Manipuri (Meitei)'},
-    { code: 'mr-IN', name: 'Marathi' },
-    { code: 'ne-NP', name: 'Nepali' },
-    { code: 'or-IN', name: 'Odia' },
-    { code: 'pa-IN', name: 'Punjabi' },
-    { code: 'sa-IN', name: 'Sanskrit' },
-    { code: 'sat-IN', name: 'Santali' },
-    { code: 'sd-IN', 'name': 'Sindhi' },
-    { code: 'es-ES', name: 'Spanish' },
-    { code: 'ta-IN', name: 'Tamil' },
-    { code: 'te-IN', name: 'Telugu' },
-    { code: 'ur-IN', name: 'Urdu' },
-];
-
 function DonAiAssistantContent() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [status, setStatus] = useState<AssistantStatus>('idle');
   const [transcript, setTranscript] = useState('');
   const [inputText, setInputText] = useState('');
-  const [selectedLang, setSelectedLang] = useState('en-US');
+  const [currentLang, setCurrentLang] = useState('en-US');
 
   const { toast } = useToast();
   const recognitionRef = useRef<SpeechRecognition | null>(null);
@@ -94,8 +58,6 @@ function DonAiAssistantContent() {
         resolve();
       };
       utterance.onerror = (event) => {
-        // The "interrupted" error is common if the user speaks again before the utterance finishes.
-        // We don't want to show an error toast for this expected behavior.
         if (event.error === 'interrupted') {
           console.log("Speech synthesis interrupted by user.");
         } else {
@@ -118,14 +80,12 @@ function DonAiAssistantContent() {
           const historyForApi = newMessages.map(msg => ({
               ...msg,
               content: msg.content.map(part => {
-                  // Only include parts with content.
                   const newPart: any = {};
                   if (part.text) newPart.text = part.text;
                   if (part.media) newPart.media = part.media;
                   return newPart;
               }).filter(p => Object.keys(p).length > 0)
           }));
-
 
           const result = await donAiAssistant({
               history: historyForApi.map(m => ({role: m.role, content: m.content})),
@@ -155,7 +115,7 @@ function DonAiAssistantContent() {
 
   const startConversation = () => {
     setMessages([{ id: `model-${Date.now()}`, role: 'model', content: [{ text: startGreeting }] }]);
-    speak(startGreeting, selectedLang);
+    speak(startGreeting, currentLang);
   };
 
   const handleStartListening = () => {
@@ -176,7 +136,8 @@ function DonAiAssistantContent() {
     }
 
     const recognition = new SpeechRecognition();
-    recognition.lang = selectedLang;
+    // Auto-detect language
+    recognition.lang = currentLang;
     recognition.continuous = false;
     recognition.interimResults = true;
 
@@ -191,7 +152,9 @@ function DonAiAssistantContent() {
         }
       }
       if (finalTranscript) {
-        handleAiResponse([{text: finalTranscript}], recognition.lang || 'en-US');
+        const detectedLang = recognition.lang || navigator.language || 'en-US';
+        setCurrentLang(detectedLang);
+        handleAiResponse([{text: finalTranscript}], detectedLang);
         setTranscript('');
       }
     };
@@ -209,8 +172,10 @@ function DonAiAssistantContent() {
     recognition.start();
     recognitionRef.current = recognition;
   };
-
+  
   useEffect(() => {
+    setCurrentLang(navigator.language || 'en-US');
+
     return () => {
       if (recognitionRef.current) recognitionRef.current.stop();
       speechSynthesis.cancel();
@@ -221,7 +186,7 @@ function DonAiAssistantContent() {
     if (!inputText) return;
     const content: MessagePart[] = [{ text: inputText }];
     
-    handleAiResponse(content, selectedLang);
+    handleAiResponse(content, currentLang);
     setInputText('');
   };
 
@@ -255,25 +220,10 @@ function DonAiAssistantContent() {
   return (
     <div className="flex flex-col flex-grow items-center justify-center animated-gradient-bg px-4 py-24">
       <Card className="w-full max-w-2xl bg-card/70 card-border-glow h-[80vh] flex flex-col">
-        <CardHeader className="flex flex-row items-center justify-between">
+        <CardHeader>
           <CardTitle className="text-center text-primary neon-glow-primary flex items-center justify-center gap-2">
             <AnimatedDonAiLogo size={40} /> Don.ai Assistant
           </CardTitle>
-           <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="outline" size="sm">
-                  <Globe className="mr-2 h-4 w-4" />
-                  {supportedLanguages.find(l => l.code === selectedLang)?.name}
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                {supportedLanguages.map(lang => (
-                  <DropdownMenuItem key={lang.code} onClick={() => setSelectedLang(lang.code)}>
-                    {lang.name}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
         </CardHeader>
         <CardContent className="flex-grow flex flex-col gap-4 overflow-hidden">
           <ScrollArea className="flex-grow pr-4">
@@ -382,11 +332,3 @@ export default function DonAiAssistantPage() {
         </AuthGuard>
     )
 }
-
-    
-
-    
-
-
-
-    
