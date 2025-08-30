@@ -11,7 +11,6 @@
 
 import {ai} from '@/ai/genkit';
 import {z} from 'genkit';
-import { checkAndIncrementUsage } from '@/lib/firebase';
 
 const AutotuneInputSchema = z.object({
   audioDataUri: z.string().describe("The source audio as a data URI that must include a MIME type. Expected format: 'data:<mimetype>;base64,<encoded_data>'."),
@@ -39,14 +38,6 @@ const autotuneFlow = ai.defineFlow(
     outputSchema: AutotuneOutputSchema,
   },
   async ({ audioDataUri, key, scale, userId }) => {
-    if (!userId) {
-      throw new Error('User ID is required.');
-    }
-    const usageCheck = await checkAndIncrementUsage(userId, 'musicDon');
-    if (!usageCheck.success) {
-      throw new Error(usageCheck.message);
-    }
-    
     // This is a creative use of a an image model to process audio.
     const autotunePrompt = `
       This is a vocal performance audio clip.

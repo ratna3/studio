@@ -11,7 +11,6 @@
 
 import {ai} from '@/ai/genkit';
 import {z} from 'genkit';
-import { checkAndIncrementUsage } from '@/lib/firebase';
 
 const BugDetectionAssistantInputSchema = z.object({
   code: z.string().describe('The code to analyze for bugs and vulnerabilities.'),
@@ -64,13 +63,6 @@ const bugDetectionAssistantFlow = ai.defineFlow(
     outputSchema: BugDetectionAssistantOutputSchema,
   },
   async ({ userId, ...input }) => {
-    if (!userId) {
-      throw new Error('User ID is required.');
-    }
-    const usageCheck = await checkAndIncrementUsage(userId, 'aiIde');
-    if (!usageCheck.success) {
-      throw new Error(usageCheck.message);
-    }
     const {output} = await prompt(input);
     return output!;
   }

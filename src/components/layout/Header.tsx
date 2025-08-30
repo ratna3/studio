@@ -42,8 +42,7 @@ export const Header = () => {
     pathname.startsWith('/code-don') ||
     pathname.startsWith('/image-don/editor') ||
     pathname.startsWith('/video-don') ||
-    pathname.startsWith('/music-don') ||
-    pathname.startsWith('/don-ai-assistant');
+    pathname.startsWith('/music-don');
 
   useEffect(() => {
     const handleScroll = () => {
@@ -57,9 +56,16 @@ export const Header = () => {
   }, [isEditorPage]);
 
   useEffect(() => {
+    // Always show header on non-editor pages
     if (!isEditorPage) {
       setIsHeaderVisible(true);
       return;
+    }
+
+    // Special handling for assistant page
+    if (pathname.startsWith('/don-ai-assistant')) {
+        setIsHeaderVisible(true);
+        return;
     }
 
     const handleMouseMove = (event: MouseEvent) => {
@@ -70,9 +76,7 @@ export const Header = () => {
         }
         // Set a timeout to hide the header again if the mouse leaves
         timeoutRef.current = setTimeout(() => {
-          if (window.scrollY === 0) { // check if not scrolled
-             setIsHeaderVisible(false);
-          }
+           setIsHeaderVisible(false);
         }, 3000); // Hide after 3 seconds of inactivity in the top area
       }
     };
@@ -102,17 +106,17 @@ export const Header = () => {
       window.removeEventListener('mousemove', handleMouseMove);
       document.documentElement.removeEventListener('mouseleave', handleMouseLeave);
     };
-  }, [isEditorPage]);
+  }, [isEditorPage, pathname]);
 
 
   return (
     <motion.header 
       initial={{ y: 0 }}
-      animate={{ y: isHeaderVisible || !isEditorPage ? 0 : -100 }}
+      animate={{ y: isHeaderVisible ? 0 : -100 }}
       transition={{ duration: 0.5, ease: 'easeInOut' }}
       className={cn(
         "fixed top-0 left-0 right-0 z-50 transition-all duration-300",
-        (scrolled || isEditorPage) ? "bg-background/80 backdrop-blur-lg border-b border-primary/20" : "bg-transparent"
+        (scrolled || isEditorPage || pathname.startsWith('/don-ai-assistant')) ? "bg-background/80 backdrop-blur-lg border-b border-primary/20" : "bg-transparent"
       )}
     >
       <div className="container mx-auto px-4 h-20 flex justify-between items-center">

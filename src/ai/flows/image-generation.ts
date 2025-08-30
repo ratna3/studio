@@ -11,7 +11,6 @@
 
 import {ai} from '@/ai/genkit';
 import {z} from 'genkit';
-import { checkAndIncrementUsage } from '@/lib/firebase';
 
 const ImageGenerationInputSchema = z.object({
   prompt: z.string().describe('The prompt for the image to generate.'),
@@ -38,13 +37,6 @@ const imageGenerationFlow = ai.defineFlow(
     outputSchema: ImageGenerationOutputSchema,
   },
   async ({prompt, photoDataUri, userId}) => {
-    if (userId) {
-      const usageCheck = await checkAndIncrementUsage(userId, 'imageDon');
-      if (!usageCheck.success) {
-        throw new Error(usageCheck.message);
-      }
-    }
-
     const generationPrompt = photoDataUri
       ? [{media: {url: photoDataUri}}, {text: prompt}]
       : prompt;

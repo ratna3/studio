@@ -103,7 +103,7 @@ const textAndShapeTools = [
 
 const creativeTools = [
     { icon: Smile, name: 'Stickers', shortcut: 'S' },
-    { icon: Wand2, name: 'DON.ai', shortcut: 'A' },
+    { icon: Wand2, name: 'Don.ai', shortcut: 'A' },
 ];
 
 const navigationTools = [
@@ -331,7 +331,7 @@ function ImageEditorContent() {
             setActivePanel('text');
         } else if (['Stickers'].includes(activeTool)) {
             setActivePanel('stickers');
-        } else if (['DON.ai'].includes(activeTool)) {
+        } else if (['Don.ai'].includes(activeTool)) {
             setActivePanel('don-ai');
         } else if (activePanel !== 'resize' && activePanel !== 'brightness-contrast' && activePanel !== 'hue-saturation') {
             setActivePanel('layers');
@@ -1093,7 +1093,7 @@ function ImageEditorContent() {
     }
     
     setLoading(true);
-    setLoadingMessage("DON.ai is thinking...");
+    setLoadingMessage("Don.ai is thinking...");
     
     let genPrompt = aiPrompt;
     let photoDataUri: string | undefined = undefined;
@@ -1149,7 +1149,7 @@ function ImageEditorContent() {
           <Card className="flex-grow rounded-none border-0 shadow-none">
             <CardHeader className="p-4 flex flex-row items-center justify-between">
               <CardTitle className="text-lg flex items-center gap-2">
-                <Wand2 /> DON.ai Generator
+                <Wand2 /> Don.ai Generator
               </CardTitle>
             </CardHeader>
             <Separator />

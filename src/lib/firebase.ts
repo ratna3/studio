@@ -2,7 +2,7 @@
 // src/lib/firebase.ts
 import { initializeApp, getApps, getApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut } from 'firebase/auth';
-import { getFirestore, doc, setDoc, getDoc, serverTimestamp, Timestamp, runTransaction } from 'firebase/firestore';
+import { getFirestore, doc, setDoc, getDoc, serverTimestamp, Timestamp } from 'firebase/firestore';
 
 
 const firebaseConfig = {
@@ -20,65 +20,24 @@ const auth = getAuth(app);
 const db = getFirestore(app);
 const googleProvider = new GoogleAuthProvider();
 
-const DAILY_LIMIT = 5;
-
-export async function checkAndIncrementUsage(userId: string, feature: 'imageDon' | 'aiIde' | 'musicDon'): Promise<{ success: boolean; message: string }> {
-  if (!userId) {
-    throw new Error('User ID is required to track usage.');
-  }
-
-  const usageDocRef = doc(db, 'usage', `${userId}_${feature}`);
-
-  try {
-    await runTransaction(db, async (transaction) => {
-      const usageDoc = await transaction.get(usageDocRef);
-      const today = new Date().toISOString().split('T')[0];
-
-      if (!usageDoc.exists()) {
-        transaction.set(usageDocRef, { count: 1, lastReset: today });
-        return;
-      }
-
-      const data = usageDoc.data();
-      if (data.lastReset !== today) {
-        // New day, reset count
-        transaction.set(usageDocRef, { count: 1, lastReset: today });
-      } else if (data.count < DAILY_LIMIT) {
-        // Within limit, increment
-        transaction.update(usageDocRef, { count: data.count + 1 });
-      } else {
-        // Limit exceeded
-        throw new Error(`Daily limit of ${DAILY_LIMIT} for ${feature} exceeded. Please try again tomorrow.`);
-      }
-    });
-    return { success: true, message: 'Usage allowed.' };
-  } catch (error: any) {
-    console.error("Usage check failed:", error);
-    return { success: false, message: error.message || "An unknown error occurred during usage check." };
-  }
-}
-
-
 const signInWithGoogle = async () => {
   try {
     const result = await signInWithPopup(auth, googleProvider);
     const user = result.user;
     const userDocRef = doc(db, 'users', user.uid);
     
-    await runTransaction(db, async (transaction) => {
-      const userDoc = await transaction.get(userDocRef);
-      if (!userDoc.exists()) {
-        // New user, create a document but mark profile as incomplete
-        transaction.set(userDocRef, {
-          uid: user.uid,
-          email: user.email,
-          displayName: user.displayName,
-          photoURL: user.photoURL,
-          createdAt: serverTimestamp(),
-          profileComplete: false,
-        });
-      }
-    });
+    const userDoc = await getDoc(userDocRef);
+    if (!userDoc.exists()) {
+      // New user, create a document but mark profile as incomplete
+      await setDoc(userDocRef, {
+        uid: user.uid,
+        email: user.email,
+        displayName: user.displayName,
+        photoURL: user.photoURL,
+        createdAt: serverTimestamp(),
+        profileComplete: false,
+      });
+    }
 
     return user;
   } catch (error) {

@@ -37,6 +37,7 @@ const nextConfig: NextConfig = {
             'node-fetch': false,
         };
     }
+    config.externals.push('wav');
     return config;
   },
 };

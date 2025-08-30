@@ -81,19 +81,15 @@ const generateImage = ai.defineTool(
         description: 'Generates an image based on a user\'s textual description. Use this when the user asks to create, draw, or show a picture of something.',
         inputSchema: z.object({ prompt: z.string().describe('A detailed description of the image to generate.') }),
         outputSchema: z.object({
-            media: z.object({
-                url: z.string(),
-                contentType: z.string().optional(),
-            }),
+            url: z.string(),
+            contentType: z.string().optional(),
         }),
     },
     async (input) => {
         const result = await imageGeneration({ prompt: input.prompt });
         return {
-            media: {
-                url: result.media,
-                contentType: 'image/png'
-            }
+            url: result.media,
+            contentType: 'image/png'
         };
     }
 );
@@ -147,10 +143,10 @@ const donAiAssistantFlow = ai.defineFlow(
     
     // Check if the output contains a tool call that generated media
     const toolOutput = output.history?.at(-1)?.content.find(c => c.toolResponse)?.toolResponse?.output;
-    if (toolOutput && typeof toolOutput === 'object' && 'media' in toolOutput && toolOutput.media) {
+    if (toolOutput && typeof toolOutput === 'object' && 'url' in toolOutput) {
         return {
             response: output.response,
-            media: toolOutput.media as { url: string; contentType?: string },
+            media: toolOutput as { url: string; contentType?: string },
         }
     }
 

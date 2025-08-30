@@ -137,7 +137,7 @@ function MusicDonContent() {
   const {toast} = useToast();
   const { uid } = useAuth();
   
-  const [_tracks, _setTracks] = useState<Track[]>([
+  const [tracks, _setTracks] = useState<Track[]>([
     {
       id: 1,
       name: 'AI Vocals',
@@ -155,7 +155,7 @@ function MusicDonContent() {
       isSolo: false,
     },
   ]);
-  const [_totalDuration, _setTotalDuration] = useState(60);
+  const [totalDuration, _setTotalDuration] = useState(60);
 
   const [activeTrackId, setActiveTrackId] = useState(1);
   const [selectedClipId, setSelectedClipId] = useState<string | null>(null);
@@ -198,23 +198,6 @@ function MusicDonContent() {
   const [contextMenu, setContextMenu] = useState<ContextMenuState>({ visible: false, x: 0, y: 0, clipId: null });
   const [loading, setLoading] = useState(false);
 
-  const tracks = _tracks;
-  const totalDuration = _totalDuration;
-
-  const setTracks = (updater: (prevTracks: Track[]) => Track[], shouldRecordHistory = false) => {
-      _setTracks(updater);
-      if (shouldRecordHistory && !isRestoringHistory.current) {
-          recordHistory();
-      }
-  };
-  
-  const setTotalDuration = (updater: (prevDuration: number) => number, shouldRecordHistory = false) => {
-    _setTotalDuration(updater);
-    if(shouldRecordHistory && !isRestoringHistory.current) {
-        recordHistory();
-    }
-  };
-
   const getCurrentState = useCallback((): EditorState => {
     const tracksWithoutBuffers = tracks.map(track => ({
       ...track,
@@ -233,6 +216,20 @@ function MusicDonContent() {
     setHistory([...currentHistory, newState]);
     setHistoryIndex(currentHistory.length);
   }, [getCurrentState, history, historyIndex]);
+
+  const setTracks = useCallback((updater: (prevTracks: Track[]) => Track[], shouldRecordHistory = false) => {
+      _setTracks(updater);
+      if (shouldRecordHistory && !isRestoringHistory.current) {
+          recordHistory();
+      }
+  }, [recordHistory]);
+  
+  const setTotalDuration = useCallback((updater: (prevDuration: number) => number, shouldRecordHistory = false) => {
+    _setTotalDuration(updater);
+    if(shouldRecordHistory && !isRestoringHistory.current) {
+        recordHistory();
+    }
+  }, [recordHistory]);
 
   const restoreState = useCallback(async (state: EditorState) => {
     isRestoringHistory.current = true;
@@ -313,6 +310,18 @@ function MusicDonContent() {
     reverbNodeRef.current.connect(context.destination);
     
   }, [mastering.highPass, mastering.lowPass, mastering.reverb]);
+  
+  const stopPlayback = useCallback(() => {
+    playingSourcesRef.current.forEach(source => {
+        try { source.stop(0); source.disconnect(); } catch (e) {}
+    });
+    playingSourcesRef.current.clear();
+    if (animationFrameRef.current) {
+        cancelAnimationFrame(animationFrameRef.current);
+        animationFrameRef.current = undefined;
+    }
+  }, []);
+
 
   useEffect(() => {
     setupAudioContext();
@@ -623,7 +632,13 @@ function MusicDonContent() {
 
   const handleDeleteTrack = (trackId: number) => {
       setTracks(prev => prev.filter(t => t.id !== trackId), true);
-      if (activeTrackId === trackId && tracks.length > 1) setActiveTrackId(tracks.find(t => t.id !== trackId)!.id);
+      if (activeTrackId === trackId && tracks.length > 1) {
+        const remainingTracks = tracks.filter(t => t.id !== trackId);
+        setActiveTrackId(remainingTracks[0].id);
+      } else if (tracks.length <= 1) {
+        // handle case where last track is deleted
+        // maybe add a default track back?
+      }
       toast({title: "Track Deleted"});
   }
 
@@ -631,17 +646,6 @@ function MusicDonContent() {
       setTracks(prev => prev.map(t => t.id === trackId ? {...t, name: newName} : t), true);
       setIsRenamingTrackId(null);
   }
-
-  const stopPlayback = useCallback(() => {
-    playingSourcesRef.current.forEach(source => {
-        try { source.stop(0); source.disconnect(); } catch (e) {}
-    });
-    playingSourcesRef.current.clear();
-    if (animationFrameRef.current) {
-        cancelAnimationFrame(animationFrameRef.current);
-        animationFrameRef.current = undefined;
-    }
-  }, []);
 
   const startPlayback = useCallback(() => {
     if (!audioContextRef.current || !masterGainRef.current) return;
