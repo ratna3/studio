@@ -2,6 +2,10 @@
 # https://firebase.google.com/docs/app-hosting/configure
 
 runConfig:
+  # The minimum number of vCPUs to be allocated to a server.
+  cpu: 1
+  # The amount of memory in MiB to be allocated to a server.
+  memoryMiB: 512
   # Increase this value if you'd like to automatically spin up
   # more instances in response to increased traffic.
   maxInstances: 1
