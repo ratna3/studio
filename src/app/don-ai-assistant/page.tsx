@@ -16,6 +16,7 @@ import { LoadingSpinner } from '@/components/common/LoadingSpinner';
 import { Textarea } from '@/components/ui/textarea';
 import Image from 'next/image';
 import { AnimatedDonAiLogo } from '@/components/common/animations/AnimatedDonAiLogo';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 type MessagePart = {
     text?: string;
@@ -32,6 +33,19 @@ type Message = {
 };
 
 type AssistantStatus = 'idle' | 'listening' | 'processing' | 'speaking';
+
+const supportedLanguages = [
+    { value: 'en-US', label: 'English (US)' },
+    { value: 'en-GB', label: 'English (UK)' },
+    { value: 'hi-IN', label: 'हिन्दी (भारत)' },
+    { value: 'es-ES', label: 'Español (España)' },
+    { value: 'fr-FR', label: 'Français' },
+    { value: 'de-DE', label: 'Deutsch' },
+    { value: 'it-IT', label: 'Italiano' },
+    { value: 'ja-JP', label: '日本語' },
+    { value: 'ko-KR', label: '한국어' },
+    { value: 'pa-IN', label: 'ਪੰਜਾਬੀ (ਭਾਰਤ)' },
+];
 
 function DonAiAssistantContent() {
   const [messages, setMessages] = useState<Message[]>([]);
@@ -136,7 +150,6 @@ function DonAiAssistantContent() {
     }
 
     const recognition = new SpeechRecognition();
-    // Auto-detect language
     recognition.lang = currentLang;
     recognition.continuous = false;
     recognition.interimResults = true;
@@ -152,9 +165,7 @@ function DonAiAssistantContent() {
         }
       }
       if (finalTranscript) {
-        const detectedLang = recognition.lang || navigator.language || 'en-US';
-        setCurrentLang(detectedLang);
-        handleAiResponse([{text: finalTranscript}], detectedLang);
+        handleAiResponse([{text: finalTranscript}], currentLang);
         setTranscript('');
       }
     };
@@ -174,7 +185,10 @@ function DonAiAssistantContent() {
   };
   
   useEffect(() => {
-    setCurrentLang(navigator.language || 'en-US');
+    const browserLang = navigator.language;
+    if (supportedLanguages.some(l => l.value === browserLang)) {
+        setCurrentLang(browserLang);
+    }
 
     return () => {
       if (recognitionRef.current) recognitionRef.current.stop();
@@ -220,10 +234,20 @@ function DonAiAssistantContent() {
   return (
     <div className="flex flex-col flex-grow items-center justify-center animated-gradient-bg px-4 py-24">
       <Card className="w-full max-w-2xl bg-card/70 card-border-glow h-[80vh] flex flex-col">
-        <CardHeader>
+        <CardHeader className="flex-row justify-between items-center">
           <CardTitle className="text-center text-primary neon-glow-primary flex items-center justify-center gap-2">
             <AnimatedDonAiLogo size={40} /> Don.ai Assistant
           </CardTitle>
+           <Select value={currentLang} onValueChange={setCurrentLang}>
+            <SelectTrigger className="w-[180px]">
+                <SelectValue placeholder="Select language" />
+            </SelectTrigger>
+            <SelectContent>
+              {supportedLanguages.map(lang => (
+                <SelectItem key={lang.value} value={lang.value}>{lang.label}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </CardHeader>
         <CardContent className="flex-grow flex flex-col gap-4 overflow-hidden">
           <ScrollArea className="flex-grow pr-4">
