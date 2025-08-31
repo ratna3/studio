@@ -51,7 +51,7 @@ export default function RootLayout({
             id="fsc-api"
             src="https://sbl.onfastspring.com/sbl/1.0.5/fastspring-builder.min.js"
             type="text/javascript"
-            data-storefront="donai.test.onfastspring.com/popup-donai">
+            data-storefront="donninja.live">
         </script>
       </body>
     </html>
