@@ -44,7 +44,7 @@ export type DonAiAssistantOutput = z.infer<typeof DonAiAssistantOutputSchema>;
 const webSearch = ai.defineTool(
   {
     name: 'webSearch',
-    description: 'Performs a web search to get up-to-date information or find links. Use this for any questions about current events, facts, recommendations, or places to visit. If the user\'s query is not in English, you MUST translate it to English before calling this tool.',
+    description: 'Performs a web search to get up-to-date information or find links. Use this for any questions about current events, facts, recommendations, or places to visit. **CRITICAL: If the user\'s query is not in English, you MUST translate it to English before calling this tool.**',
     inputSchema: z.object({ query: z.string().describe("The user's query, translated into English if necessary.") }),
     outputSchema: z.string(),
   },
